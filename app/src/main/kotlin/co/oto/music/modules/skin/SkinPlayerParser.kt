@@ -869,8 +869,8 @@ internal object SkinPlayerParser {
     private val NextCoverToken = Regex("""\{next([1-9]|10)?cover\}""", RegexOption.IGNORE_CASE)
     // a sub-style adds to these by name instead of replacing them whole
     private val MergedKeys = listOf("styles", "keyframes")
-    // "style": __KEEP_"oto"__ on lyrics or a queue puts oto's own in the module's layout
-    private val __KEEP_OtoStyles__ = setOf(__KEEP_"oto"__, "page", "full")
+    // "style": "mochy" on lyrics or a queue puts oto's own in the module's layout
+    private val MochyStyles = setOf("mochy", "oto", "page", "full")
     // what oto hands every player shader itself
     val PlayerUniforms = setOf(
         "size", "time", "progress", "level", "bass", "mid", "treble", "playing", "density", "played", "remaining", "cover", "accent",

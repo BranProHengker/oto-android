@@ -75,7 +75,7 @@ object StoragePlaces {
     private fun forProfile(root: File): File = co.oto.music.profiles.Profiles.externalSubfolder()?.let { File(root, it) } ?: root
 
     /** the song folders [profile] keeps outside the app's own storage, to delete with it; [noBackup] is its no_backup folder, wherever that is now */
-    fun outsideFoldersOf(context: Context, profile: co.oto.music.profiles.__KEEP_OtoProfile__, noBackup: File): List<File> {
+    fun outsideFoldersOf(context: Context, profile: co.oto.music.profiles.MochyProfile, noBackup: File): List<File> {
         val ownFolder = "profiles/${profile.id}"
         val drives = context.getExternalFilesDirs(null).filterNotNull().map { if (profile.primary) it else File(it, ownFolder) }
         val picked = StoredKind.entries.mapNotNull { kind ->
