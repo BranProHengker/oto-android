@@ -376,6 +376,7 @@ class MainActivity : ComponentActivity() {
         // drop the recorded backdrop display list and idle video players while the window is hidden
         rootGlassState?.discard()
         co.oto.music.ui.player.video.YouTubeVideoSessions.releaseIdle()
+        if (!isChangingConfigurations) (application as? App)?.let { co.oto.music.utils.AppMemory.onWindowHidden(it, it.applicationScope) }
         unbindService(serviceConnection)
         super.onStop()
     }
@@ -400,6 +401,28 @@ class MainActivity : ComponentActivity() {
         playerConnection = null
         // closed for good while the music plays on: the covers decoded for this screen have nothing left to show on
         if (isFinishing) coil3.SingletonImageLoader.get(this).memoryCache?.clear()
+    }
+
+    // only a phone with something paired can be steering anything, so nothing of the link wakes up for everyone else
+    private fun steeringRemote(): co.oto.music.link.remote.RemoteControl? {
+        if (isTelevision() || !co.oto.music.link.phone.PhoneLinkHost.hasPairedDevices(this)) return null
+        return dagger.hilt.android.EntryPointAccessors.fromApplication(
+            applicationContext,
+            co.oto.music.link.remote.RemoteControlEntryPoint::class.java,
+        ).remoteControl()
+    }
+
+    // steering a device and playing nothing here, the volume keys turn that device up and down like its own remote
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code == android.view.KeyEvent.KEYCODE_VOLUME_UP || code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val remote = steeringRemote()
+            if (remote != null && remote.takesVolumeKeys()) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN) remote.stepVolume(up = code == android.view.KeyEvent.KEYCODE_VOLUME_UP)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     // home can show the same playlist in two rows, so the card under the finger claims the page's grow animation before the tap lands
@@ -912,6 +935,11 @@ class MainActivity : ComponentActivity() {
                 // install that has never actually shown the wizard. Kept as state because
                 // finishing the wizard writes the marker and must dismiss it right away.
                 var onboardedHere by remember { mutableStateOf(hasOnboardedOnThisInstall(context)) }
+                // with more than one profile, who's listening is asked before the intro plays
+                var choosingProfile by remember { mutableStateOf(co.oto.music.ui.screens.profiles.ProfileGate.needed(context)) }
+                val profileSheet = remember { co.oto.music.ui.screens.profiles.ProfileSheetController() }
+                // a restore from setup restarts mochy with setup already marked done, so setup comes back once for the tutorial and the card
+                var finishingSetup by remember { mutableStateOf(co.oto.music.viewmodels.OnboardingViewModel.isResumingAfterRestore(context)) }
 
 
                 CompositionLocalProvider(
@@ -933,6 +961,7 @@ class MainActivity : ComponentActivity() {
                     LocalSwipeToSong provides swipeToSong,
                     LocalLaunchIntro provides launchIntro,
                     co.oto.music.ui.component.LocalBlurQuality provides blurQuality,
+                    co.oto.music.ui.screens.profiles.LocalProfileSheet provides profileSheet,
                 ) {
                     co.oto.music.ui.component.PopupSheetHost(
                         states = listOf(
@@ -952,20 +981,24 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                     co.oto.music.ui.screens.donate.DonatePromptScheduler(
-                        enabled = setupCompleted && onboardedHere && !forceShowSetup,
+                        enabled = setupCompleted && onboardedHere && !forceShowSetup && !finishingSetup,
                     )
                         SetupWizardContainer(
-                            isVisible = !setupCompleted || !onboardedHere || forceShowSetup,
+                            isVisible = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup,
                             onSetupCompleted = { username, uri ->
                                 markOnboardedOnThisInstall(context)
                                 onboardedHere = true
+                                finishingSetup = false
                                 coroutineScope.launch(Dispatchers.IO) {
                                     val savedUriStr = uri?.let { co.oto.music.ui.screens.profile.ProfileStore.copyPhoto(context, it) }.orEmpty()
 
                                     dataStore.updateData { prefs ->
                                         prefs.toMutablePreferences().apply {
                                             set(co.oto.music.constants.SetupCompletedKey, true)
-                                            set(co.oto.music.constants.UsernameKey, username)
+                                            // finishing after a restore hands back the restored name, which a blank one must not wipe
+                                            if (username.isNotBlank()) {
+                                                set(co.oto.music.constants.UsernameKey, username)
+                                            }
                                             if (savedUriStr.isNotEmpty()) {
                                                 set(co.oto.music.constants.ProfilePicUriKey, savedUriStr)
                                             }
@@ -1353,6 +1386,9 @@ class MainActivity : ComponentActivity() {
 
                     HomeUpdatePrompt(currentRoute = currentRoute)
 
+                    // holding the id card on the Mochy page opens this, the card flies into it
+                    co.oto.music.ui.screens.profiles.ProfileSheetHost(profileSheet)
+
                     sharedSong?.let { song ->
                         playerConnection?.let {
                             Dialog(
@@ -1381,8 +1417,14 @@ class MainActivity : ComponentActivity() {
 
                     LaunchIntroOverlay(
                         state = launchIntro,
-                        essentialsReady = playerConnection != null && themeSettled,
+                        essentialsReady = playerConnection != null && themeSettled && !choosingProfile,
+                        hold = choosingProfile,
                     )
+
+                    // over the intro's mark, which holds still until someone's picked and then flies as usual
+                    if (choosingProfile) {
+                        co.oto.music.ui.screens.profiles.WhosListening(onDone = { choosingProfile = false })
+                    }
 
                 }
             }
@@ -1423,10 +1465,13 @@ class MainActivity : ComponentActivity() {
         // and the bedside is a clock on the nightstand, a row of notifications over it would only glow in the dark
         val portrait = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
         // on its side the phone has little height to spare, so every style gets the whole of it
-        val hideStatusBar = !statusBarShown || !portrait || playerStyle == co.oto.music.constants.PlayerStyle.VIDEO || playerStyle.isBedside
+        val styleHidesStatusBar = !statusBarShown || !portrait || playerStyle == co.oto.music.constants.PlayerStyle.VIDEO || playerStyle.isBedside
+        // a module's live surface gone fullscreen takes both bars' room too, only while it's up
+        val surfaceFullscreen = co.oto.music.ui.player.styles.SurfaceSession.fullscreen
+        val hideStatusBar = styleHidesStatusBar || surfaceFullscreen
         // customize's bottom bar brings the navigation bar back, except where it would cut into the video or glow by the bed
         val (navBarShown) = rememberPreference(co.oto.music.constants.PlayerNavBarKey, defaultValue = co.oto.music.constants.PlayerNavBarDefault)
-        val hideNavBar = !navBarShown || playerStyle == co.oto.music.constants.PlayerStyle.VIDEO || playerStyle.isBedside
+        val hideNavBar = !navBarShown || playerStyle == co.oto.music.constants.PlayerStyle.VIDEO || playerStyle.isBedside || surfaceFullscreen
         // Back in the app (from Home, the recents, a dialog) it's hidden again: with
         // gesture navigation a swipe from the bottom brings it back for good (see
         // playerNavBarBehavior).
@@ -1455,8 +1500,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         // set before the bar ever hides and left alone after, so hiding it never moves the window off the camera strip; on its side the app always fills the strip, android left it a black bar
-        LaunchedEffect(hideStatusBar, portrait) {
-            window.drawUnderCutout(!portrait || hideStatusBar)
+        // a fullscreen surface coming and going doesn't count, or the window would shift every time it's toggled
+        LaunchedEffect(styleHidesStatusBar, portrait) {
+            window.drawUnderCutout(!portrait || styleHidesStatusBar)
         }
         // A bar a swipe brought back while the player stays open (Samsung's swipe-from-
         // bottom gestures) goes away again after a moment, as the transient one does.
@@ -1682,6 +1728,7 @@ private fun HomeUpdatePrompt(currentRoute: String?) {
     if (noticeHidden) return
 
     val updateState by co.oto.music.ui.screens.update.rememberUpdateState()
+
     val (snoozedAt, setSnoozedAt) = rememberPreference(
         co.oto.music.constants.UpdatePromptSnoozedAtKey,
         defaultValue = 0L,

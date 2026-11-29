@@ -8,6 +8,7 @@ import co.oto.music.importer.account.AccountService
 import co.oto.music.models.MediaMetadata
 import co.oto.music.module.TrackMetadata
 import co.oto.music.module.TrackQuery
+import co.oto.music.utils.youtubeIdOrNull
 import co.oto.music.modules.ModuleMetadata
 import co.oto.music.ui.utils.resize
 import com.music.innertube.YouTube
@@ -142,6 +143,7 @@ object SongAboutLoader {
                 artists = song.artists.map { it.name },
                 album = song.album?.title,
                 durationMs = song.duration.takeIf { it > 0 }?.times(1000L),
+                videoId = youtubeIdOrNull(song.id),
             )
             val facts = ModuleMetadata.lookup(track)
             publish { it.copy(moduleDone = true, module = facts?.metadata, moduleName = facts?.aboutFrom) }

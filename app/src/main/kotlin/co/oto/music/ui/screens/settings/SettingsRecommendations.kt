@@ -56,6 +56,7 @@ import co.oto.music.constants.HomeStyleKey
 import co.oto.music.constants.LarpModeKey
 import co.oto.music.constants.LastFMSessionKey
 import co.oto.music.constants.LibreFmSessionKey
+import co.oto.music.constants.ListenBrainzTokenKey
 import co.oto.music.constants.LyricsMotionStyleKey
 import co.oto.music.constants.PauseOnMute
 import co.oto.music.constants.PlayerStyleKey
@@ -282,7 +283,11 @@ private val RecommendedOptions = listOf(
         pageRes = R.string.integrations,
         route = scrobbleServiceRoute(ScrobbleSite.LASTFM),
         icon = { painterResource(R.drawable.music_history) },
-        applies = { it.prefs[LastFMSessionKey].isNullOrEmpty() && it.prefs[LibreFmSessionKey].isNullOrEmpty() },
+        applies = {
+            it.prefs[LastFMSessionKey].isNullOrEmpty() &&
+                it.prefs[LibreFmSessionKey].isNullOrEmpty() &&
+                it.prefs[ListenBrainzTokenKey].isNullOrEmpty()
+        },
     ),
     RecommendedSetting(
         titleRes = R.string.settings_rec_discord,

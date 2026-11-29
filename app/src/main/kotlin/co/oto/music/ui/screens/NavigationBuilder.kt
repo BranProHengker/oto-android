@@ -521,9 +521,6 @@ fun NavGraphBuilder.navigationBuilder(
         co.oto.music.ui.screens.settings.importsync.AccountImportScreen(navController = navController)
     }
 
-    composable(co.oto.music.ui.screens.settings.importsync.YouTubeLoginRoute) {
-        co.oto.music.ui.screens.settings.importsync.YouTubeLoginScreen(navController = navController)
-    }
 
     composable("equalizer") {
         co.oto.music.ui.screens.equalizer.EqualizerScreen(navController = navController)
@@ -547,6 +544,18 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable("audio_stage") {
         co.oto.music.ui.screens.audiolab.stage.StageScreen(navController = navController)
+    }
+
+    composable("audio_mixer") {
+        co.oto.music.ui.screens.audiolab.mixer.MixerScreen(navController = navController)
+    }
+
+    composable("audio_mixer_bus/{id}", arguments = listOf(navArgument("id") { type = NavType.IntType })) { entry ->
+        co.oto.music.ui.screens.audiolab.mixer.BusScreen(navController = navController, busId = entry.arguments?.getInt("id") ?: 0)
+    }
+
+    composable("audio_liveprog/{uid}", arguments = listOf(navArgument("uid") { type = NavType.LongType })) { entry ->
+        co.oto.music.ui.screens.audiolab.mixer.LiveprogEditorScreen(navController = navController, uid = entry.arguments?.getLong("uid") ?: 0L)
     }
 
     composable("audio_quality") {

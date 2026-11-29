@@ -24,6 +24,8 @@ val PureBlackMiniPlayerKey = booleanPreferencesKey("pureBlackMiniPlayer")
 val Enable26RecapKey = booleanPreferencesKey("enable26Recap")
 /** Opens the monthly recap even before the 3rd or with fewer than 10 songs played (Experimental). */
 val ForceMonthlyRecapKey = booleanPreferencesKey("forceMonthlyRecap")
+/** set once the recap's gesture guide has been closed, so it only shows the first time */
+val RecapHintSeenKey = booleanPreferencesKey("newRecapHintSeen")
 /** Shows Crossmix's live status and a "Test on this song" button (Experimental). */
 val CrossmixTestToolsKey = booleanPreferencesKey("crossmixTestTools")
 val MiniPlayerOutlineKey = booleanPreferencesKey("miniPlayerOutline")
@@ -212,6 +214,8 @@ val HiFiResamplerKey = booleanPreferencesKey("hiFiResampler")
 val AudioPassModeKey = stringPreferencesKey("audioPassMode")
 // lets the direct usb driver play a dac that has no volume of its own, at full scale
 val AudioPassFixedVolumeKey = booleanPreferencesKey("audioPassFixedVolume")
+// the direct usb driver's way to the dac: MOCHY (its own usbdevfs calls) or LIBUSB
+val UsbDriverKey = stringPreferencesKey("usbDriver")
 // what "turn these off" on dac's stuff switched off, as json, until "turn these back on" puts it back
 val AudioPassRestoreKey = stringPreferencesKey("audioPassRestore")
 
@@ -253,6 +257,8 @@ val DisableLoadMoreWhenRepeatAllKey = booleanPreferencesKey("disableLoadMoreWhen
 val InfiniteQueueKey = booleanPreferencesKey("infiniteQueue")
 
 val SetupCompletedKey = booleanPreferencesKey("setupCompleted")
+/** the terms of use version agreed to on the first page after the welcome */
+val AppTermsAcceptedKey = intPreferencesKey("appTermsAccepted")
 val UsernameKey = stringPreferencesKey("username")
 val ProfilePicUriKey = stringPreferencesKey("profilePicUri")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
@@ -393,6 +399,10 @@ val LibreFmSessionKey = stringPreferencesKey("librefmSession")
 val LibreFmUsernameKey = stringPreferencesKey("librefmUsername")
 val EnableLibreFmScrobblingKey = booleanPreferencesKey("librefmScrobblingEnable")
 
+val ListenBrainzTokenKey = stringPreferencesKey("listenbrainzToken")
+val ListenBrainzUsernameKey = stringPreferencesKey("listenbrainzUsername")
+val EnableListenBrainzScrobblingKey = booleanPreferencesKey("listenbrainzScrobblingEnable")
+
 /** Now Playing and loves go to every signed-in scrobbling service, not only Last.fm. */
 val LastFMUseNowPlaying = booleanPreferencesKey("lastfmUseNowPlaying")
 val LastFMUseSendLikes = booleanPreferencesKey("lastfmUseSendLikes")
@@ -460,6 +470,8 @@ val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
 val AlbumCanvasEnabledKey = booleanPreferencesKey("albumCanvasEnabled")
 
 val UpdatePromptSnoozedAtKey = longPreferencesKey("update_prompt_snoozed_at")
+// when "remind me in 1 week" was ticked on the new mochy's migration sheet
+val NewMochyPromptSnoozedAtKey = longPreferencesKey("new_mochy_prompt_snoozed_at")
 
 val ShowStreamSourceToastKey = booleanPreferencesKey("show_stream_source_toast")
 /** A song a source module or Monochrome can't play falls back to YouTube, and one nothing can play is skipped. */
@@ -922,6 +934,10 @@ val ShowLyricsKey = booleanPreferencesKey("showLyrics")
 val SwipeLyricsKey = booleanPreferencesKey("swipeLyrics")
 // the line being sung shown as the title and cover on android auto's player while a car is connected, on unless turned off
 val CarLyricsKey = booleanPreferencesKey("carLyrics")
+// the line being sung as the song title in the media notification and on the lock screen; off by default since other apps reading what's playing see it too
+val NotificationLyricsKey = booleanPreferencesKey("notificationLyrics")
+// the line being sung as an android 16 live update, which hyperos 4 puts on its island; off by default
+val IslandLyricsKey = booleanPreferencesKey("islandLyrics")
 // the line being sung floating over other apps in a little pill, off until turned on and allowed to draw over them
 val FloatingLyricsKey = booleanPreferencesKey("floatingLyrics")
 // where the floating lyrics pill was left on screen, in px from the top left; missing until it's first moved
@@ -1027,6 +1043,8 @@ val CanvasThumbnailAnimationKey = booleanPreferencesKey("canvasThumbnailAnimatio
 val CanvasWifiOnlyKey = booleanPreferencesKey("canvasWifiOnly")
 // animated covers play the sharpest version there is (apple's go up to 4k); off, or with data saver on, they play a lighter one
 val CanvasBestQualityKey = booleanPreferencesKey("canvasBestQuality")
+// keeps which animated cover each song has and its video on the phone, so covers seen before start at once and skip the lookups; on by default
+val KeepCanvasesKey = booleanPreferencesKey("keepCanvases")
 // which canvas sources get asked first; spotify only joins once it's turned on and signed in on its own page
 val CanvasOrderKey = stringPreferencesKey("canvasOrder")
 val SpotifyCanvasKey = booleanPreferencesKey("spotifyCanvas")

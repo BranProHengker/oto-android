@@ -14,7 +14,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -83,6 +86,7 @@ fun ExperimentalSettingsScreen(navController: NavController) {
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    var showRewarp by remember { mutableStateOf(false) }
 
     SubSettingsScaffold(
         title = stringResource(R.string.experimental_settings_title),
@@ -236,6 +240,17 @@ fun ExperimentalSettingsScreen(navController: NavController) {
                     )
                     add(
                         SettingsItem(
+                            title = { Text(stringResource(R.string.experimental_rewarp_title)) },
+                            highlightKey = "Rewarp",
+                            descriptionText = stringResource(R.string.experimental_rewarp_desc),
+                            detail = stringResource(R.string.experimental_rewarp_detail),
+                            icon = painterResource(R.drawable.ic_mochy_mark),
+                            iconShape = androidx.compose.foundation.shape.CircleShape,
+                            onClick = { showRewarp = true },
+                        )
+                    )
+                    add(
+                        SettingsItem(
                             title = { Text(stringResource(R.string.experimental_big_disc_title)) },
                             highlightKey = "Big disc cover styles",
                             descriptionText = stringResource(R.string.experimental_big_disc_desc),
@@ -357,5 +372,9 @@ fun ExperimentalSettingsScreen(navController: NavController) {
                     )
                 }
             )
+    }
+
+    if (showRewarp) {
+        co.oto.music.ui.screens.recap.RewarpStoryHost(onClosed = { showRewarp = false }, anytime = true)
     }
 }

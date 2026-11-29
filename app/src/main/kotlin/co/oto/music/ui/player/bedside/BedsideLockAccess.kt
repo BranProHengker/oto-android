@@ -41,6 +41,7 @@ import co.oto.music.R
 import co.oto.music.constants.BedsideLockPromptDismissedKey
 import co.oto.music.constants.BedsideLockScreenKey
 import co.oto.music.ui.theme.InterFontFamily
+import co.oto.music.utils.isMiui
 import co.oto.music.utils.rememberPreference
 
 // miui and hyperos keep a "show on lock screen" switch of their own per app, off until someone turns it on, and while it's off setShowWhenLocked does nothing at all
@@ -48,16 +49,6 @@ private const val MiuiShowWhenLockedOp = 10020
 
 private val PromptShape = RoundedCornerShape(24.dp)
 private val PromptFill = Color(0xFF1C1C1E)
-
-private fun systemProperty(key: String): String? = try {
-    Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, key) as? String
-} catch (e: Exception) {
-    null
-}
-
-private val isMiui: Boolean by lazy {
-    !systemProperty("ro.miui.ui.version.name").isNullOrEmpty() || !systemProperty("ro.mi.os.version.name").isNullOrEmpty()
-}
 
 // whether the phone lets oto stand over the lock screen; only miui and hyperos ever say no
 internal fun canShowOnLockScreen(context: Context): Boolean {

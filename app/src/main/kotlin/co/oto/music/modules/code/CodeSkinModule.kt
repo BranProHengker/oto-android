@@ -21,6 +21,8 @@ import co.oto.music.module.SourceModule
 import co.oto.music.module.TrackMetadata
 import co.oto.music.module.TrackQuery
 import co.oto.music.module.bridge.BridgedModule
+import co.oto.music.modules.AudioModule
+import co.oto.music.modules.ModuleAudio
 import co.oto.music.modules.skin.ModuleSkin
 import co.oto.music.modules.skin.SkinGlass
 import co.oto.music.modules.skin.SkinParser
@@ -38,7 +40,8 @@ internal class CodeSkinModule private constructor(
     private val inner: BridgedModule,
     private val manifest: WebModuleManifest,
     files: File?,
-) : SourceModule, LyricsModule, LookModule, MetadataModule, ModuleArt, ModuleFields, SkinSource, FieldRanges, AutoCloseable {
+    nativeDir: File?,
+) : SourceModule, LyricsModule, LookModule, MetadataModule, ModuleArt, ModuleFields, SkinSource, FieldRanges, AudioModule, AutoCloseable {
 
     override val info: ModuleInfo get() = inner.info
 
@@ -46,11 +49,17 @@ internal class CodeSkinModule private constructor(
         inner.info.id, inner.info.name, manifest.player, manifest.font, manifest.pages,
         files, base = null, manifest.actions, manifest.glass, manifest.players, manifest.bar, manifest.mini,
         surface = inner.surface, floating = manifest.floating, background = manifest.background,
-        appBackground = manifest.appBackground, sheet = manifest.sheet, menu = manifest.menu,
+        appBackground = manifest.appBackground, sheet = manifest.sheet, menu = manifest.menu, sheets = manifest.sheets,
     )
 
-    override val adds: Set<ModuleFeature> =
-        if (skin != null || manifest.lookValues.isNotEmpty()) inner.adds + ModuleFeature.Look else inner.adds
+    override val adds: Set<ModuleFeature> = buildSet {
+        addAll(inner.adds)
+        if (skin != null || manifest.lookValues.isNotEmpty()) add(ModuleFeature.Look)
+        if (manifest.bringsAudio) add(ModuleFeature.AudioProcessor)
+    }
+
+    // its own code may bring a native library of effects as well as scripts
+    override val audio: ModuleAudio? = manifest.audio?.let { ModuleAudio(inner.info.id, inner.info.name, it, files, nativeDir) }
 
     override val signIn: SignInSpec? get() = inner.signIn
 
@@ -102,10 +111,10 @@ internal class CodeSkinModule private constructor(
 
     companion object {
         /** returns [inner] untouched when the manifest has no skin, look or art of its own (so older code zips like js modules stay as-is) */
-        fun wrap(inner: BridgedModule, manifest: WebModuleManifest?, files: File?): OtoModule {
+        fun wrap(inner: BridgedModule, manifest: WebModuleManifest?, files: File?, nativeDir: File? = null): OtoModule {
             if (manifest == null) return inner
-            val hasExtras = manifest.changesLook || manifest.icon != null || manifest.banner != null || manifest.settings.isNotEmpty()
-            return if (hasExtras) CodeSkinModule(inner, manifest, files) else inner
+            val hasExtras = manifest.changesLook || manifest.icon != null || manifest.banner != null || manifest.settings.isNotEmpty() || manifest.bringsAudio
+            return if (hasExtras) CodeSkinModule(inner, manifest, files, nativeDir) else inner
         }
     }
 }

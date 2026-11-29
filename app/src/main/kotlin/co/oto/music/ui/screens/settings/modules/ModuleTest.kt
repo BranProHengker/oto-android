@@ -51,6 +51,7 @@ import co.oto.music.R
 import co.oto.music.module.AccountState
 import co.oto.music.module.DiagnosticStep
 import co.oto.music.module.TrackQuery
+import co.oto.music.utils.youtubeIdOrNull
 import co.oto.music.modules.ModuleEntry
 import co.oto.music.playback.queues.YouTubeQueue
 import co.oto.music.ui.theme.InterFontFamily
@@ -78,7 +79,7 @@ internal fun ModuleTest(entry: ModuleEntry, viewModel: ModulesViewModel) {
             playing?.let {
                 TestSong(
                     it.id,
-                    TrackQuery(it.title, it.artists.map { a -> a.name }, it.album?.title, it.duration.takeIf { d -> d > 0 }?.times(1000L)),
+                    TrackQuery(it.title, it.artists.map { a -> a.name }, it.album?.title, it.duration.takeIf { d -> d > 0 }?.times(1000L), videoId = youtubeIdOrNull(it.id)),
                     it.thumbnailUrl,
                     it.artists.joinToString(", ") { a -> a.name },
                 )
@@ -88,7 +89,7 @@ internal fun ModuleTest(entry: ModuleEntry, viewModel: ModulesViewModel) {
         found.map { song ->
             TestSong(
                 song.id,
-                TrackQuery(song.title, song.artists.map { it.name }, song.album?.name, song.duration?.times(1000L)),
+                TrackQuery(song.title, song.artists.map { it.name }, song.album?.name, song.duration?.times(1000L), videoId = youtubeIdOrNull(song.id)),
                 song.thumbnail,
                 listOfNotNull(song.artists.joinToString(", ") { it.name }, song.album?.name).joinToString(" · "),
             )

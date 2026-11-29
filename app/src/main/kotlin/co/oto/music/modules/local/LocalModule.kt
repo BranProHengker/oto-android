@@ -5,11 +5,14 @@ package co.oto.music.modules.local
 import co.oto.music.module.AccountState
 import co.oto.music.module.LookModule
 import co.oto.music.module.ModuleArt
+import co.oto.music.module.ModuleFeature
 import co.oto.music.module.ModuleField
 import co.oto.music.module.ModuleFields
 import co.oto.music.module.ModuleHost
 import co.oto.music.module.ModuleInfo
 import co.oto.music.module.NO_ACCOUNT_LABEL
+import co.oto.music.modules.AudioModule
+import co.oto.music.modules.ModuleAudio
 import co.oto.music.modules.skin.ModuleSkin
 import co.oto.music.modules.skin.SkinGlass
 import co.oto.music.modules.skin.SkinParser
@@ -22,7 +25,7 @@ import co.oto.music.modules.web.WebModuleManifest
 import co.oto.music.modules.web.resolveModuleArt
 import java.io.File
 
-internal class LocalModule(private val manifest: WebModuleManifest, files: File?) : LookModule, ModuleArt, ModuleFields, SkinSource, FieldRanges {
+internal class LocalModule(private val manifest: WebModuleManifest, files: File?) : LookModule, ModuleArt, ModuleFields, SkinSource, FieldRanges, AudioModule {
 
     override val info = ModuleInfo(
         id = idFor(manifest),
@@ -36,8 +39,16 @@ internal class LocalModule(private val manifest: WebModuleManifest, files: File?
         info.id, info.name, manifest.player, manifest.font, manifest.pages, files, base = null,
         manifest.actions, manifest.glass, manifest.players, manifest.bar, manifest.mini,
         floating = manifest.floating, background = manifest.background, appBackground = manifest.appBackground,
-        sheet = manifest.sheet, menu = manifest.menu,
+        sheet = manifest.sheet, menu = manifest.menu, sheets = manifest.sheets,
     )
+
+    // a zip of effects alone is no look, so it isn't listed among them
+    override val adds: Set<ModuleFeature> = buildSet {
+        if (manifest.changesLook || !manifest.bringsAudio) add(ModuleFeature.Look)
+        if (manifest.bringsAudio) add(ModuleFeature.AudioProcessor)
+    }
+
+    override val audio: ModuleAudio? = manifest.audio?.let { ModuleAudio(info.id, info.name, it, files, nativeDir = null) }
 
     override val icon: String? = resolveModuleArt(manifest.icon, files, base = null)
 

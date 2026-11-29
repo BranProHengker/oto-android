@@ -1099,6 +1099,12 @@ interface DatabaseDao {
     @Query("SELECT COUNT(*) FROM song WHERE inLibrary IS NOT NULL OR liked")
     fun librarySongCount(): Flow<Int>
 
+    @Query("SELECT COUNT(*) FROM song")
+    fun allSongCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM playlist WHERE bookmarkedAt IS NOT NULL")
+    fun playlistCount(): Flow<Int>
+
     // an album is only stored once something opens or saves it, so a song's album that was never opened gets a stand-in the album page fills in later
     @Query(
         "INSERT OR IGNORE INTO album (id, title, thumbnailUrl, songCount, duration, lastUpdateTime) " +
@@ -1432,6 +1438,17 @@ interface DatabaseDao {
 
     @Query("SELECT MIN(timestamp) FROM event")
     suspend fun firstEventTimestamp(): Long?
+
+    // the first time any song by this artist was played, for the new recap's "first play"; the name comes in trimmed and lowercase
+    @Query(
+        """
+        SELECT MIN(e.timestamp) FROM event e
+        INNER JOIN song_artist_map sam ON sam.songId = e.songId
+        INNER JOIN artist a ON a.id = sam.artistId
+        WHERE LOWER(TRIM(a.name)) = :normalizedArtistName
+        """,
+    )
+    suspend fun firstEventTimestampForArtist(normalizedArtistName: String): Long?
 
     @Transaction
     @Query("DELETE FROM event")

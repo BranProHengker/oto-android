@@ -52,6 +52,7 @@ import androidx.navigation.NavController
 import co.oto.music.LocalPlayerConnection
 import co.oto.music.R
 import co.oto.music.constants.AudioPassFixedVolumeKey
+import co.oto.music.constants.UsbDriverKey
 import co.oto.music.constants.AudioPassMode
 import co.oto.music.constants.AudioPassModeKey
 import co.oto.music.constants.HiFiResamplerKey
@@ -66,6 +67,7 @@ import co.oto.music.playback.audio.UsbDacDetails
 import co.oto.music.playback.audio.UsbDacReader
 import co.oto.music.playback.audio.pass.AudioPass
 import co.oto.music.playback.audio.pass.PassBlocker
+import co.oto.music.playback.audio.pass.UsbDriver
 import co.oto.music.ui.component.AppSwitch
 import co.oto.music.ui.component.LocalZoomOutOverlayState
 import co.oto.music.ui.theme.InterFontFamily
@@ -524,6 +526,30 @@ private fun DirectUsbCard(
             checked = fixedVolume,
             onCheckedChange = onFixedVolume,
         )
+        UsbDriverPicker()
+    }
+}
+
+// mochy's own way to the dac, or libusb for one that clicks, stays silent or won't start with it
+@Composable
+private fun UsbDriverPicker() {
+    val (driverName, onDriver) = rememberPreference(UsbDriverKey, defaultValue = UsbDriver.MOCHY.name)
+    val drivers = UsbDriver.entries
+    val picked = drivers.indexOfFirst { it.name == driverName }.coerceAtLeast(0)
+    Column(Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+        Text(
+            stringResource(R.string.audiopass_usb_driver),
+            fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = Color.White,
+        )
+        Spacer(Modifier.height(8.dp))
+        LabSelect(
+            options = listOf(stringResource(R.string.audiopass_usb_driver_mochy), stringResource(R.string.audiopass_usb_driver_libusb)),
+            selectedIndex = picked,
+            onSelect = { onDriver(drivers[it].name) },
+            contentDescription = stringResource(R.string.audiopass_usb_driver),
+        )
+        Spacer(Modifier.height(6.dp))
+        Note(stringResource(R.string.audiopass_usb_driver_desc))
     }
 }
 
