@@ -39,6 +39,7 @@ include(":providers:wikipedia")
 include(":modules:api")
 include(":modules:bridge")
 include(":modules:applemusic")
+include(":modules:spotify")
 include(":modules:monochrome")
 include(":modules:jiosaavn")
 

@@ -69,7 +69,6 @@ import co.oto.music.LocalPlayerConnection
 import co.oto.music.R
 import co.oto.music.db.entities.SpeedDialItem
 import co.oto.music.di.ModulesEntryPoint
-import co.oto.music.extensions.toggleRepeatMode
 import co.oto.music.models.MediaMetadata
 import co.oto.music.modules.ModuleEntry
 import co.oto.music.modules.security.ModuleActionGuard
@@ -597,8 +596,8 @@ internal fun rememberPageActionRunner(page: PageContext): (ActionTarget) -> Unit
                     ButtonKind.Previous -> connection?.seekToPrevious()
                     ButtonKind.Next -> connection?.seekToNext()
                     ButtonKind.Like -> connection?.toggleLike()
-                    ButtonKind.Shuffle -> connection?.player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
-                    ButtonKind.Repeat -> connection?.player?.toggleRepeatMode()
+                    ButtonKind.Shuffle -> connection?.toggleShuffle()
+                    ButtonKind.Repeat -> connection?.toggleRepeat()
                     ButtonKind.Forward -> connection?.let { it.seekTo((it.player.currentPosition + 10_000L).coerceAtLeast(0L)) }
                     ButtonKind.Rewind -> connection?.let { it.seekTo((it.player.currentPosition - 10_000L).coerceAtLeast(0L)) }
                     ButtonKind.Forward30 -> connection?.let { it.seekTo((it.player.currentPosition + 30_000L).coerceAtLeast(0L)) }

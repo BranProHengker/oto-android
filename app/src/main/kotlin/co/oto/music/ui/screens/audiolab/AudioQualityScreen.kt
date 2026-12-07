@@ -127,6 +127,11 @@ fun AudioQualityScreen(navController: NavController, modules: ModulesViewModel =
             if (pick == AppleMusicModule.OptionHe64) Effective(AudioQuality.MEDIUM, "Apple Music", "HE-AAC 64")
             else Effective(AudioQuality.HIGH, "Apple Music", "AAC 256")
         }
+        co.oto.music.module.ServiceIds.SPOTIFY -> {
+            val pick = entries.firstOrNull { it.module.info.id == first }?.picks?.get("quality")
+            if (pick == "aac128") Effective(AudioQuality.MEDIUM, "Spotify", "AAC 128")
+            else Effective(AudioQuality.HIGH, "Spotify", "AAC 256")
+        }
         JioSaavnModule.Id -> {
             val pick = entries.firstOrNull { it.id == first }?.picks?.get(JioSaavnModule.ChoiceQuality) ?: JioSaavnModule.Option320
             Effective(if (pick == JioSaavnModule.Option96) AudioQuality.MEDIUM else AudioQuality.HIGH, "JioSaavn", "AAC $pick")
@@ -268,7 +273,8 @@ private fun Footnote(text: String) {
 }
 
 internal fun providerLogo(id: String): Int? = when (id) {
-    AppleMusicModule.Id -> R.drawable.provider_apple_music
+    co.oto.music.module.ServiceIds.APPLE_MUSIC -> R.drawable.provider_apple_music
+    co.oto.music.module.ServiceIds.SPOTIFY -> R.drawable.provider_spotify
     MonochromeModule.Id -> R.drawable.provider_monochrome
     SourceModules.YouTubeId -> R.drawable.provider_youtube_music
     else -> null

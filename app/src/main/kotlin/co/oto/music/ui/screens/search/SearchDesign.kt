@@ -24,8 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -83,6 +81,9 @@ import co.oto.music.ui.component.rememberProgressiveBlur
 import co.oto.music.ui.component.GlassState
 import co.oto.music.ui.component.LocalPlayerBottomSheetState
 import co.oto.music.ui.component.ProgressiveGlassBackground
+import co.oto.music.ui.theme.CircleShape
+import co.oto.music.ui.theme.LookTheme
+import co.oto.music.ui.theme.RoundedCornerShape
 import co.oto.music.ui.utils.resize
 import co.oto.music.ui.component.containerTransformSource
 import co.oto.music.ui.utils.stableStatusBars
@@ -99,16 +100,16 @@ val SearchTitleBlockHeight = 62.dp
 val SearchTopClearance = 18.dp
 
 object SearchColors {
-    val Field = Color(0xFF141416)
-    val FieldFocused = Color(0xFF1E1E21)
-    val Tile = Color(0xFF121214)
-    val TileHigh = Color(0xFF1C1C1F)
-    val Divider = Color(0xFF232326)
-    val Primary = Color.White
-    val Secondary = Color(0xFF9A9AA0)
-    val Placeholder = Color(0xFF77777D)
+    val Field: Color get() = LookTheme.cardFill(Color(0xFF141416))
+    val FieldFocused: Color get() = LookTheme.cardFill(Color(0xFF1E1E21))
+    val Tile: Color get() = LookTheme.cardFill(Color(0xFF121214))
+    val TileHigh: Color get() = LookTheme.cardFill(Color(0xFF1C1C1F))
+    val Divider: Color get() = LookTheme.line ?: Color(0xFF232326)
+    val Primary: Color get() = LookTheme.ink ?: Color.White
+    val Secondary: Color get() = LookTheme.muted ?: Color(0xFF9A9AA0)
+    val Placeholder: Color get() = LookTheme.muted ?: Color(0xFF77777D)
 
-    fun page(pureBlack: Boolean): Color = Color.Black
+    fun page(pureBlack: Boolean): Color = LookTheme.background ?: Color.Black
 }
 
 val SearchCollapseEasing = CubicBezierEasing(0.57f, 0.53f, 0f, 1f)
@@ -190,8 +191,9 @@ fun searchTopBarHeight(
     titleBlockHeight: Dp = SearchTitleBlockHeight,
 ): Dp {
     val statusBar = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
+    val showTitle = withTitle && !LookTheme.hideTopBar
     return statusBar + SearchTopClearance +
-        (if (withTitle) titleBlockHeight else 0.dp) +
+        (if (showTitle) titleBlockHeight else 0.dp) +
         SearchFieldHeight + extra + 32.dp
 }
 
@@ -227,6 +229,7 @@ fun SearchGlassTopBar(
     below: (@Composable () -> Unit)? = null,
     field: @Composable () -> Unit,
 ) {
+    val effectiveTitle = if (LookTheme.hideTopBar) null else title
     val statusBar = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
     val pageColor = SearchColors.page(pureBlack)
     val density = LocalDensity.current
@@ -286,7 +289,7 @@ fun SearchGlassTopBar(
         }
 
         Column(modifier = Modifier.padding(top = statusBar + SearchTopClearance)) {
-            if (title != null) {
+            if (effectiveTitle != null) {
 
                 Box(
                     modifier = Modifier
@@ -323,7 +326,7 @@ fun SearchGlassTopBar(
                     } else {
                         Column(verticalArrangement = Arrangement.Center) {
                             Text(
-                                text = title,
+                                text = effectiveTitle,
                                 style = MaterialTheme.typography.displaySmall.copy(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 34.sp,
@@ -349,7 +352,7 @@ fun SearchGlassTopBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        if (title != null) {
+                        if (effectiveTitle != null) {
                             translationY = -progressProvider().coerceIn(0f, 1f) * titleTravelPx
                         }
                     },
@@ -477,12 +480,15 @@ fun SearchField(
         }
     }
 
+    val fieldShape = RoundedCornerShape(50)
+    val fieldBorder = LookTheme.border
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(SearchFieldHeight)
-            .clip(RoundedCornerShape(50))
+            .clip(fieldShape)
             .background(if (focused) SearchColors.FieldFocused else SearchColors.Field)
+            .then(if (fieldBorder != null) Modifier.border(fieldBorder, fieldShape) else Modifier)
             .then(
                 if (readOnlyClick != null) {
                     Modifier.clickable(

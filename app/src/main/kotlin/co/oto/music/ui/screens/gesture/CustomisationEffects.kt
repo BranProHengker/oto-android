@@ -265,6 +265,16 @@ private fun LyricsReadingToggles(modifier: Modifier = Modifier) {
             onCheckedChange = onAsMain,
             enabled = romanize,
         )
+        val (readingScript, onReadingScript) = rememberPreference(
+            co.oto.music.constants.LyricsReadingScriptKey,
+            defaultValue = co.oto.music.constants.defaultReadingScript(),
+        )
+        co.oto.music.ui.screens.audiolab.LabToggleRow(
+            title = stringResource(R.string.settings_reading_in_hangul),
+            checked = readingScript == "hangul",
+            onCheckedChange = { onReadingScript(if (it) "hangul" else "latin") },
+            enabled = romanize,
+        )
         co.oto.music.ui.screens.audiolab.LabToggleRow(
             title = stringResource(R.string.customise_lyrics_translation),
             subtitle = stringResource(R.string.customise_lyrics_translation_desc),

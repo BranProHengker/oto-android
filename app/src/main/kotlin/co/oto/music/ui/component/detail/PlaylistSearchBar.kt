@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -42,11 +40,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.oto.music.R
 import co.oto.music.ui.component.RemoteFocus
+import co.oto.music.ui.theme.CircleShape
 import co.oto.music.ui.theme.InterFontFamily
+import co.oto.music.ui.theme.LookTheme
+import co.oto.music.ui.theme.RoundedCornerShape
 import co.oto.music.ui.utils.stableStatusBarsPadding
 
 private val BarHeight = 44.dp
-private val BarFill = Color(0xFF3A3D42).copy(alpha = 0.78f)
+private val BarFill: Color get() = LookTheme.cardFill(Color(0xFF3A3D42).copy(alpha = 0.78f))
 
 private val FieldTextCache = co.oto.music.ui.theme.globalTextStyle(
     TextStyle(fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.2).sp, color = Color.White),

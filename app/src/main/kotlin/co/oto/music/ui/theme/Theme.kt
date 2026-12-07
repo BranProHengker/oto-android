@@ -4,17 +4,22 @@ package co.oto.music.ui.theme
 
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -23,6 +28,9 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
+import co.oto.music.modules.skin.ActiveSkin
+import co.oto.music.modules.skin.ActiveTheme
+import co.oto.music.ui.component.FlickerTap
 
 val DefaultThemeColor = Color(0xFF8E8E8E)
 
@@ -86,12 +94,13 @@ fun OtoTheme(
         }
     }
 
-    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme) {
+    val look = ActiveSkin.theme
+    val colorScheme = remember(baseColorScheme, pureBlack, darkTheme, look) {
         if (darkTheme && pureBlack) {
             baseColorScheme.pureBlack(true)
         } else {
             baseColorScheme
-        }
+        }.withLook(look)
     }
 
     val resolvedFonts = AppFonts.resolvedFonts()
@@ -99,11 +108,19 @@ fun OtoTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = typography,
+        shapes = if (LookShapes.square) SquareShapes else DefaultShapes,
     ) {
-        ProvideTextStyle(
-            value = typography.bodyLarge,
-            content = content
-        )
+        // material put its ripple here; a theme that flickers taps puts its flash on every plain tap instead
+        if (look?.flickerPress == true) {
+            CompositionLocalProvider(LocalIndication provides FlickerTap) {
+                ProvideTextStyle(value = typography.bodyLarge, content = content)
+            }
+        } else {
+            ProvideTextStyle(
+                value = typography.bodyLarge,
+                content = content
+            )
+        }
     }
 }
 
@@ -133,6 +150,59 @@ fun Bitmap.extractGradientColors(): List<Color> {
         listOf(Color(0xFF595959), Color(0xFF0D0D0D))
 }
 
+private val DefaultShapes = Shapes()
+
+// material's own cards, sheets, fields and dialogs under a theme that squares every corner
+private val SquareShapes = Shapes(
+    extraSmall = RoundedCornerShape(0),
+    small = RoundedCornerShape(0),
+    medium = RoundedCornerShape(0),
+    large = RoundedCornerShape(0),
+    extraLarge = RoundedCornerShape(0),
+)
+
+// a look's theme colours laid over oto's dark scheme, each one it leaves out stays oto's
+private fun ColorScheme.withLook(look: ActiveTheme?): ColorScheme {
+    look ?: return this
+    // the locals are named apart from the theme's colours, or the lambdas below would read a local instead of the theme
+    val paper = look.color { background } ?: background
+    val sheet = look.color { surface } ?: look.color { background } ?: surface
+    val text = look.color { ink } ?: onSurface
+    val soft = look.color { muted } ?: onSurfaceVariant
+    val lit = look.color { accent } ?: primary
+    val edge = look.color { line } ?: outline
+    // containers stay pure surface when pure outline is on (no grey wash), or low-alpha ink over surface otherwise
+    val pureOutline = look.theme.outline.value > 0f
+    val container = if (pureOutline) sheet else text.copy(alpha = 0.16f).compositeOver(sheet)
+    return copy(
+        primary = lit,
+        onPrimary = paper,
+        primaryContainer = container,
+        onPrimaryContainer = text,
+        secondary = soft,
+        onSecondary = paper,
+        secondaryContainer = container,
+        onSecondaryContainer = text,
+        tertiary = lit,
+        onTertiary = paper,
+        background = paper,
+        onBackground = text,
+        surface = sheet,
+        onSurface = text,
+        surfaceVariant = sheet,
+        onSurfaceVariant = soft,
+        surfaceTint = sheet,
+        surfaceContainerLowest = sheet,
+        surfaceContainerLow = sheet,
+        surfaceContainer = sheet,
+        surfaceContainerHigh = container,
+        surfaceContainerHighest = container,
+        inverseSurface = text,
+        inverseOnSurface = paper,
+        outline = edge,
+        outlineVariant = if (pureOutline) edge else soft,
+    )
+}
 fun ColorScheme.pureBlack(apply: Boolean) =
     if (apply) copy(
         surface = Color.Black,

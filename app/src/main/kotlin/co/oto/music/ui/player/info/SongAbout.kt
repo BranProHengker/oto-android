@@ -3,9 +3,12 @@
 package co.oto.music.ui.player.info
 
 import android.content.Context
+import co.oto.music.backend.ServiceIntegrationBackend
+import co.oto.music.backend.ServiceLinkResolver
 import co.oto.music.db.MusicDatabase
 import co.oto.music.importer.account.AccountService
 import co.oto.music.models.MediaMetadata
+import co.oto.music.module.ServiceIds
 import co.oto.music.module.TrackMetadata
 import co.oto.music.module.TrackQuery
 import co.oto.music.utils.youtubeIdOrNull
@@ -151,6 +154,27 @@ object SongAboutLoader {
         launch {
             val photos = artistPhotos(song, database)
             publish { about -> about.copy(artists = about.artists.map { a -> a.copy(imageUrl = photos[a.name] ?: a.imageUrl) }) }
+        }
+        // Resolve canonical track links from built-in Spotify / Apple Music modules when metadata lacks IDs
+        launch {
+            val spUrl = if (ServiceIntegrationBackend.isInstalled(ServiceIds.SPOTIFY)) {
+                ServiceLinkResolver.resolveLinkFor(ServiceIds.SPOTIFY, song)
+            } else null
+            val amUrl = if (ServiceIntegrationBackend.isInstalled(ServiceIds.APPLE_MUSIC)) {
+                ServiceLinkResolver.resolveLinkFor(ServiceIds.APPLE_MUSIC, song)
+            } else null
+            if (spUrl != null || amUrl != null) {
+                publish { about ->
+                    val updatedLinks = about.links.map { link ->
+                        when {
+                            link.service == AccountService.SPOTIFY && spUrl != null -> link.copy(url = spUrl)
+                            link.service == AccountService.APPLE_MUSIC && amUrl != null -> link.copy(url = amUrl)
+                            else -> link
+                        }
+                    }
+                    about.copy(links = updatedLinks)
+                }
+            }
         }
     }.flowOn(Dispatchers.IO)
 

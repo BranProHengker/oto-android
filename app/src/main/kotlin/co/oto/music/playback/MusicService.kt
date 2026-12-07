@@ -83,6 +83,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import co.oto.music.utils.followAppProxy
+import co.oto.music.utils.hasOriginIsland
 import com.music.innertube.YouTube
 import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
@@ -121,6 +122,7 @@ import co.oto.music.constants.UsbPassthroughKey
 import co.oto.music.constants.AudioPassMode
 import co.oto.music.constants.AudioPassModeKey
 import co.oto.music.constants.AudioPassFixedVolumeKey
+import co.oto.music.constants.AudioPassEveryRateKey
 import co.oto.music.constants.UsbDriverKey
 import co.oto.music.constants.AudioPassRestoreKey
 import co.oto.music.constants.CrossmixLength
@@ -357,6 +359,9 @@ class MusicService :
 
     @Inject
     lateinit var widgetManager: OtoWidgetManager
+
+    @Inject
+    lateinit var serviceSyncEngine: co.oto.music.importer.ServiceSyncEngine
 
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -601,6 +606,18 @@ class MusicService :
         crossmixAnalysisInit = true
         CrossmixAnalysisRepository(applicationContext) { createDataSourceFactory() }
     }
+    // the stream info sheet's audio analysis; nothing is made until someone opens it
+    private var audioAnalysisInit = false
+    val audioAnalysis by lazy {
+        audioAnalysisInit = true
+        co.oto.music.playback.analysis.AudioAnalysisRepository(
+            context = applicationContext,
+            crossmix = crossmixAnalysisRepository,
+            dataSourceFactory = { createDataSourceFactory() },
+            playingStream = { mediaId -> playingStreams[mediaId] },
+            mediaSourceFactory = ::analysisMediaSourceFactory,
+        )
+    }
     private var crossmixDirectorInit = false
     private val crossmixDirector by lazy {
         crossmixDirectorInit = true
@@ -676,8 +693,11 @@ class MusicService :
         if (mixItPreviewInit) mixItPreview.stop()
     }
 
-    suspend fun analyzeTrackForMixIt(item: MediaItem): co.oto.music.crossmix.TrackAnalysis? =
-        crossmixAnalysisRepository.analyze(item, wholeTrack = true)
+    suspend fun analyzeTrackForMixIt(
+        item: MediaItem,
+        onPartial: ((co.oto.music.crossmix.TrackAnalysis) -> Unit)? = null,
+    ): co.oto.music.crossmix.TrackAnalysis? =
+        crossmixAnalysisRepository.analyze(item, wholeTrack = true, forEditor = true, onPartial = onPartial)
 
     fun cachedTrackAnalysis(mediaId: String): co.oto.music.crossmix.TrackAnalysis? =
         crossmixAnalysisRepository.cachedFromDisk(mediaId)
@@ -686,15 +706,15 @@ class MusicService :
         crossmixAnalysisRepository.cachedReliableBpm(mediaId)
 
     suspend fun fetchLyricsForMixIt(item: MediaItem): String? = withContext(Dispatchers.IO) {
-        val stored = runCatching { database.lyrics(item.mediaId).first()?.lyrics }.getOrNull()
-        if (stored != null) return@withContext stored.takeUnless { it == LyricsEntity.LYRICS_NOT_FOUND }
+        val stored = runCatching { database.lyrics(item.mediaId).first() }.getOrNull()?.takeIf { it.stillStands() }
+        if (stored != null) return@withContext stored.lyrics.takeUnless { it == LyricsEntity.LYRICS_NOT_FOUND }
         val metadata = item.metadata ?: return@withContext null
         val found = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
             runCatching { lyricsHelper.getLyrics(metadata) }.getOrNull()
         } ?: return@withContext null
         if (found.provider == co.oto.music.lyrics.LyricsHelper.NoConnectionProvider) return@withContext null
         runCatching {
-            database.query { upsert(LyricsEntity(id = metadata.id, lyrics = found.lyrics, provider = found.provider)) }
+            database.query { upsert(LyricsEntity.fromLookup(metadata.id, found.lyrics, found.provider)) }
         }
         found.lyrics.takeUnless { it == LyricsEntity.LYRICS_NOT_FOUND }
     }
@@ -823,7 +843,7 @@ class MusicService :
     // the line being sung floating over other apps, when it's turned on
     private var floatingLyrics: co.oto.music.floating.FloatingLyrics? = null
 
-    // the line being sung as a live update, what hyperos 4 shows on its island; android 16+ only
+    // the line being sung as a live update, what hyperos shows on its island; android 16+ only, vivo's island gets it through carLyrics
     private var islandLyrics: IslandLyrics? = null
 
     // what android auto's templated player reads, handed over by the car app
@@ -884,6 +904,9 @@ class MusicService :
      * url replayed without them is rejected.
      */
     private val songStreamHeaders = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+    // music video id to its studio upload id for this session, empty string when no studio upload exists
+    private val studioIds = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     // songs youtube refused that play their music video's sound instead, said once each time one starts
     private val musicVideoAudioSongs = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -1087,6 +1110,7 @@ class MusicService :
         }
         observeOutputSettings()
         dropLocalSongCopies()
+        serviceSyncEngine.syncConnectedInBackground()
         sleepTimer = SleepTimer(scope, player)
         player.addListener(sleepTimer)
 
@@ -1139,12 +1163,15 @@ class MusicService :
                 ).setBitmapLoader(CacheBitmapLoader(CoilBitmapLoader(this, scope)))
                 .build()
         screenOnFlow.value = powerManager?.isInteractive != false
-        carLyrics = CarLyrics(this, CarLyricsSource(database, lyricsHelper), currentMediaMetadata, { player }, cardPlayer.wrappedPlayer as CarLyricsPlayer, scope, screenOnFlow)
-            .also { it.start() }
+        val originIsland = hasOriginIsland(this)
+        carLyrics = CarLyrics(
+            this, CarLyricsSource(database, lyricsHelper), currentMediaMetadata, { player }, cardPlayer.wrappedPlayer as CarLyricsPlayer, scope, screenOnFlow,
+            islandOnTitle = originIsland,
+        ).also { it.start() }
         floatingLyrics = co.oto.music.floating.FloatingLyrics(
             this, database, CarLyricsSource(database, lyricsHelper), currentMediaMetadata, playerFlow, scope,
         ).also { it.start() }
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (Build.VERSION.SDK_INT >= 36 && !originIsland) {
             islandLyrics = IslandLyrics(this, CarLyricsSource(database, lyricsHelper), currentMediaMetadata, { player }, scope, screenOnFlow)
                 .also { it.start() }
         }
@@ -1356,8 +1383,9 @@ class MusicService :
                 blocked = blockers.isNotEmpty(),
                 fixedVolume = prefs[AudioPassFixedVolumeKey] ?: false,
                 driver = prefs[UsbDriverKey].toEnum(co.oto.music.playback.audio.pass.UsbDriver.MOCHY),
+                everyRate = prefs[AudioPassEveryRateKey] ?: false,
             )
-        }.distinctUntilChanged().collect(scope) { audioPass.update(it.enabled, it.mode, it.blocked, it.fixedVolume, it.driver) }
+        }.distinctUntilChanged().collect(scope) { audioPass.update(it.enabled, it.mode, it.blocked, it.fixedVolume, it.driver, it.everyRate) }
 
         currentSong.debounce(1000).collect(scope) { song ->
             updateNotification()
@@ -1373,19 +1401,13 @@ class MusicService :
         }.collectLatest(scope) { (mediaMetadata, showLyrics, visible) ->
             // skip background lyrics fetches when the ui is hidden so track changes don't wake every lyrics provider
             if (visible && showLyrics && mediaMetadata != null && database.lyrics(mediaMetadata.id)
-                    .first() == null
+                    .first()?.stillStands() != true
             ) {
                 val lyricsWithProvider = lyricsHelper.getLyrics(mediaMetadata)
                 // offline: nothing was found because nothing was asked; try again when online
                 if (lyricsWithProvider.provider != co.oto.music.lyrics.LyricsHelper.NoConnectionProvider) {
                     database.query {
-                        upsert(
-                            LyricsEntity(
-                                id = mediaMetadata.id,
-                                lyrics = lyricsWithProvider.lyrics,
-                                provider = lyricsWithProvider.provider,
-                            ),
-                        )
+                        upsert(LyricsEntity.fromLookup(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider))
                     }
                 }
             }
@@ -1544,9 +1566,14 @@ class MusicService :
             .map { Triple(it[SkipBlendKey] ?: false, it[StudioForVideosKey] ?: false, it[SkipBlendAheadKey] ?: 1) }
             .distinctUntilChanged()
             .collect(scope) { (blend, studio, ahead) ->
+                val studioChanged = studioForVideos != studio
                 skipBlend = blend
                 studioForVideos = studio
                 blendAhead = ahead.coerceIn(1, SkipBlendAheadMax)
+                if (studioChanged) {
+                    songUrlCache.clear()
+                    songStreamHeaders.clear()
+                }
                 if (blend) prefetchNeighbours() else prefetchJob?.cancel()
             }
 
@@ -4283,7 +4310,8 @@ class MusicService :
                     .setUpstreamDataSourceFactory(
                         DefaultDataSource.Factory(
                             this,
-                            OkHttpDataSource.Factory(streamHttpClient),
+                            // youtube streams go out as short ranges below the cache, so the cache and the player only ever see one whole stream
+                            ChunkedStreamDataSource.Factory(OkHttpDataSource.Factory(streamHttpClient), CHUNK_LENGTH),
                         ),
                     ),
             ).setCacheWriteDataSinkFactory(null)
@@ -4400,9 +4428,7 @@ class MusicService :
     private fun holdsWhole(cache: SimpleCache, mediaId: String, dataSpec: DataSpec): Boolean {
         val length = when {
             dataSpec.length >= 0 -> dataSpec.length
-            else -> runCatching {
-                androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
-            }.getOrNull()?.takeIf { it > 0L }?.let { (it - dataSpec.position).coerceAtLeast(1L) }
+            else -> cachedSongLength(cache, mediaId)?.let { (it - dataSpec.position).coerceAtLeast(1L) }
                 ?: requiredCachedLength(mediaId, dataSpec)
         }
         return cache.isCached(mediaId, dataSpec.position, length)
@@ -4415,6 +4441,20 @@ class MusicService :
      * with "parsing container malformed". A different itag or length means a different file, so
      * the old bytes go.
      */
+    // the song's size as the cache has it; a stream that stopped early used to be kept as the song's end and cut it there on every replay, so a short one is dropped
+    private fun cachedSongLength(cache: SimpleCache, mediaId: String): Long? {
+        val cached = runCatching {
+            androidx.media3.datasource.cache.ContentMetadata.getContentLength(cache.getContentMetadata(mediaId))
+        }.getOrNull()?.takeIf { it > 0L } ?: return null
+        if (cache !== playerCache) return cached
+        val real = runCatching {
+            runBlocking(Dispatchers.IO) { database.format(mediaId).first()?.contentLength }
+        }.getOrNull()?.takeIf { it > 0L }
+        if (real == null || cached >= real) return cached
+        Timber.tag(TAG).i("Cached copy of $mediaId stops at $cached of $real bytes, dropping it")
+        runCatching { playerCache.removeResource(mediaId) }
+        return null
+    }
     private fun dropStaleCachedBytes(mediaId: String, itag: Int, contentLength: Long?) {
         if (playerCache.getCachedSpans(mediaId).isEmpty()) return
         val freshLength = contentLength ?: 0L
@@ -4540,10 +4580,8 @@ class MusicService :
 
                 songUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }?.let { cached ->
                     scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
-                    // keep each open capped to a chunk so seeks and background decoders never pull the whole file at once
                     return@Factory dataSpec
                         .withUri(cached.first.toUri())
-                        .subrange(dataSpec.uriPositionOffset, CHUNK_LENGTH)
                         .withRequestHeaders(dataSpec.httpRequestHeaders + songStreamHeaders[mediaId].orEmpty())
                 }
             } else {
@@ -4654,7 +4692,6 @@ class MusicService :
 
                 return@Factory dataSpec
                     .withUri(streamUrl.toUri())
-                    .subrange(dataSpec.uriPositionOffset, CHUNK_LENGTH)
                     .withRequestHeaders(dataSpec.httpRequestHeaders + nonNullPlayback.streamHeaders)
             }
         }
@@ -4808,6 +4845,24 @@ class MusicService :
         }
     }
 
+    // the analysis sheet's reader plays the very stream that's playing, through the sources playback uses, without asking any provider again
+    private fun analysisMediaSourceFactory(
+        stream: co.oto.music.playback.custom.CustomStreamResult?,
+    ): androidx.media3.exoplayer.source.MediaSource.Factory {
+        fun plain() = DefaultMediaSourceFactory(createDataSourceFactory(), androidx.media3.extractor.DefaultExtractorsFactory())
+        if (stream == null) return plain()
+        return object : androidx.media3.exoplayer.source.MediaSource.Factory by plain() {
+            override fun createMediaSource(mediaItem: androidx.media3.common.MediaItem): androidx.media3.exoplayer.source.MediaSource =
+                co.oto.music.playback.custom.DynamicResolvingMediaSource(
+                    originalMediaItem = mediaItem,
+                    mediaSourceFactoryProvider = { drmManager ->
+                        plain().also { factory -> if (drmManager != null) factory.setDrmSessionManagerProvider { drmManager } }
+                    },
+                    fetcherAction = { stream },
+                )
+        }
+    }
+
     private fun createRenderersFactory(
         chainProcessor: co.oto.music.playback.audio.AudioFxChainProcessor,
         crossmixProcessor: CrossmixTransitionAudioProcessor,
@@ -4845,7 +4900,7 @@ class MusicService :
                     audioOutputs,
                     inspector,
                 ).also { precision = it }
-                val passRouter = PassRouterSink(precisionSink, PassSink(audioPass), audioPass).also { router = it }
+                val passRouter = PassRouterSink(precisionSink, PassSink(audioPass), audioPass, inspector).also { router = it }
                 return CrossmixClockSink(passRouter, crossmixProcessor, audioFx, replayGain, trackLevel, spectrum)
             }
 
@@ -4869,6 +4924,18 @@ class MusicService :
                     val ffmpegHandles = runCatching { FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mimeType) }.getOrDefault(false)
                     co.oto.music.playback.audio.AudioDecoderPolicy.selectDecoders(mimeType, decoders, ffmpegHandles)
                 }
+                // audio pass's native mode decodes flac with mochy's own libflac, so it goes first; any other time it steps aside
+                out.add(object : co.oto.music.playback.audio.flac.NativeFlacRenderer(eventHandler, eventListener, audioSink, { audioPass.nativeDecoding }) {
+                    override fun onSourceFormat(format: Format) {
+                        songs?.sourceFormat = format
+                        prec?.sourceFormat = format
+                    }
+
+                    override fun getDurationToProgressUs(positionUs: Long, elapsedRealtimeUs: Long): Long {
+                        val base = super.getDurationToProgressUs(positionUs, elapsedRealtimeUs)
+                        return if (wantsFinePosition()) minOf(base, PositionWakeUs) else base
+                    }
+                })
                 out.add(object : MediaCodecAudioRenderer(
                     context, codecAdapterFactory, audioCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink,
                 ) {
@@ -4998,6 +5065,16 @@ class MusicService :
                         ),
                     )
                 } catch (_: SQLException) {
+                }
+            }
+            val meta = mediaItem.metadata
+            if (meta != null) {
+                serviceSyncEngine.recordLocalPlay(meta, playbackStats.totalPlayTimeMs)
+            } else {
+                scope.launch(Dispatchers.IO) {
+                    database.song(mediaItem.mediaId).first()?.toMediaMetadata()?.let { dbMeta ->
+                        serviceSyncEngine.recordLocalPlay(dbMeta, playbackStats.totalPlayTimeMs)
+                    }
                 }
             }
         }
@@ -5214,6 +5291,7 @@ class MusicService :
         playerEqProcessors.clear()
         playerSpectra.clear()
         if (crossmixAnalysisInit) crossmixAnalysisRepository.release()
+        if (audioAnalysisInit) audioAnalysis.release()
         if (videoAudioSyncInit) videoAudioSync.release()
         if (lyricsAutoSyncInit) lyricsAutoSync.release()
         scope.cancel()
@@ -5346,17 +5424,24 @@ class MusicService :
     }
 
     private fun shareSong() {
-        val songData = currentSong.value
-        val songId = songData?.song?.id ?: return
-
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=$songId")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val songData = currentSong.value ?: return
+        val songId = songData.song.id
+        scope.launch(Dispatchers.IO) {
+            val resolved = co.oto.music.backend.ServiceLinkResolver.resolvePreferredSongLink(
+                this@MusicService,
+                songData.toMediaMetadata(),
+            ) ?: "https://music.youtube.com/watch?v=$songId"
+            withContext(Dispatchers.Main) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, resolved)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(Intent.createChooser(shareIntent, null).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+            }
         }
-        startActivity(Intent.createChooser(shareIntent, null).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
     }
 
     suspend fun getStreamUrl(mediaId: String): String? {
@@ -5432,6 +5517,19 @@ class MusicService :
         val sameSong = reason != Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
             oldPosition.mediaItemIndex == newPosition.mediaItemIndex
         playReporter.onJump(oldPosition.positionMs, newPosition.positionMs, sameSong)
+        if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) noteEarlyEnd(oldPosition)
+    }
+
+    // a streamed song that moved on by itself well before its length is written to the playback log, so a cut short stream can be told from a real end
+    private fun noteEarlyEnd(oldPosition: Player.PositionInfo) {
+        val item = oldPosition.mediaItem ?: return
+        val lengthMs = (item.metadata?.duration ?: 0) * 1000L
+        if (lengthMs <= 0L || lengthMs - oldPosition.positionMs <= EARLY_END_SLACK_MS || playsOffline(item)) return
+        co.oto.music.utils.PlaybackLogManager.log(
+            co.oto.music.utils.PlaybackLogLevel.WARNING,
+            "Ended early at ${co.oto.music.utils.makeTimeString(oldPosition.positionMs)} of ${co.oto.music.utils.makeTimeString(lengthMs)}",
+            item.mediaId,
+        )
     }
 
     private fun scheduleCrossfade() {
@@ -5569,7 +5667,8 @@ class MusicService :
 
     // an imported file, a download or a song on the linked phone: it starts at once with nothing to fetch
     private fun onThePhone(mediaId: String): Boolean =
-        mediaId.startsWith("LOCAL_") || isFullyDownloaded(mediaId) || co.oto.music.link.PhoneFiles.has(mediaId)
+        mediaId.startsWith("LOCAL_") || isFullyDownloaded(mediaId) || co.oto.music.link.PhoneFiles.has(mediaId) ||
+            co.oto.music.link.phone.ComputerFiles.has(mediaId)
 
     // a picked song's stream found and its first seconds cached; the fetch runs on its own, so a pick that stops waiting still leaves it to the player
     private suspend fun warmPick(mediaId: String) {
@@ -5954,6 +6053,16 @@ class MusicService :
                 streamUrl = url,
                 source = "your phone",
                 cacheKey = co.oto.music.link.PhoneFiles.cacheKeyOf(mediaId),
+            )
+        }
+        // a song a paired computer shares streams from the computer over the wi-fi
+        co.oto.music.link.phone.ComputerFiles.streamUrl(mediaId)?.let { url ->
+            forgetModuleFacts(mediaId)
+            notePlayingFrom(mediaId, PlayingFrom(PlayingFrom.Device, "Your computer"))
+            return co.oto.music.playback.custom.CustomStreamResult(
+                streamUrl = url,
+                source = "your computer",
+                cacheKey = co.oto.music.link.phone.ComputerFiles.cacheKeyOf(mediaId),
             )
         }
         return null
@@ -6352,15 +6461,15 @@ class MusicService :
         // the next song's lyrics usually aren't fetched yet: fetch them now (and keep them, as the
         // player would on opening it), since synced lines say exactly where its voice comes in
         override suspend fun lyrics(item: MediaItem): String? = withContext(Dispatchers.IO) {
-            val stored = runCatching { database.lyrics(item.mediaId).first()?.lyrics }.getOrNull()
-            if (stored != null) return@withContext stored.takeUnless { it == LyricsEntity.LYRICS_NOT_FOUND }
+            val stored = runCatching { database.lyrics(item.mediaId).first() }.getOrNull()?.takeIf { it.stillStands() }
+            if (stored != null) return@withContext stored.lyrics.takeUnless { it == LyricsEntity.LYRICS_NOT_FOUND }
             val metadata = item.metadata ?: return@withContext null
             val found = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                 runCatching { lyricsHelper.getLyrics(metadata) }.getOrNull()
             } ?: return@withContext null
             if (found.provider == co.oto.music.lyrics.LyricsHelper.NoConnectionProvider) return@withContext null
             runCatching {
-                database.query { upsert(LyricsEntity(id = metadata.id, lyrics = found.lyrics, provider = found.provider)) }
+                database.query { upsert(LyricsEntity.fromLookup(metadata.id, found.lyrics, found.provider)) }
             }
             found.lyrics.takeUnless { it == LyricsEntity.LYRICS_NOT_FOUND }
         }
@@ -6437,6 +6546,9 @@ class MusicService :
         const val ERROR_CODE_NO_STREAM = 1000001
         const val CHUNK_LENGTH = 512 * 1024L
 
+        // a music video's audio or a studio swap can run a few seconds off the listed length, so only a bigger gap counts as an early end
+        const val EARLY_END_SLACK_MS = 10_000L
+
         /**
          * Starts the cache key of a stream a source module resolved: "module|<module id>|<media id>".
          * Its own key keeps it apart from the song's YouTube stream, which is cached under the bare
@@ -6498,6 +6610,7 @@ private data class PassSettings(
     val blocked: Boolean,
     val fixedVolume: Boolean,
     val driver: co.oto.music.playback.audio.pass.UsbDriver,
+    val everyRate: Boolean,
 )
 
 // reads a restore point from an older version even if fields were added since

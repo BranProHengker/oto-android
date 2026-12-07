@@ -2,8 +2,6 @@
 
 package co.oto.music.ui.screens.settings
 
-import co.oto.music.modules.browser.ModuleFeed
-import co.oto.music.ui.screens.settings.modules.ModuleBrowserRoute
 import co.oto.music.ui.component.navigateToTab
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -35,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -108,9 +107,22 @@ fun OtoSettingsScreen(navController: NavController, pane: SettingsPane? = null) 
     }
 
     val context = LocalContext.current
+    val steeredDevice by devices.remote.target.collectAsState()
+    val steeredSections = steeredDevice?.let { co.oto.music.ui.screens.devices.rememberSteeredSections(it) } ?: emptyList()
     // picked again each time the list opens, so a tip that was just followed stops showing
     val recommendations = remember(context) { pickRecommendations(context) }
-    val results = remember(query.text, context) { searchSettings(context, query.text) }
+    val results = remember(query.text, context, steeredDevice) {
+        if (steeredDevice != null) emptyList() else searchSettings(context, query.text)
+    }
+    val steeredResults = remember(query.text, steeredSections, steeredDevice) {
+        val q = query.text.trim()
+        if (steeredDevice == null || q.isEmpty()) emptyList()
+        else steeredSections.flatMap { section ->
+            section.items
+                .filter { it.title.contains(q, ignoreCase = true) || section.title.contains(q, ignoreCase = true) }
+                .map { section to it }
+        }
+    }
 
     // Same latch-and-settle collapse as Library/Search: crossing the threshold always finishes
     // the morph, even after the user stops scrolling mid-gesture.
@@ -159,7 +171,64 @@ fun OtoSettingsScreen(navController: NavController, pane: SettingsPane? = null) 
                         .padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (results.isEmpty()) {
+                    if (steeredDevice != null) {
+                        if (steeredResults.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.settings_nothing_matches, query.text),
+                                fontFamily = InterFontFamily,
+                                fontSize = 15.sp,
+                                color = Color.White.copy(alpha = 0.6f),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp)
+                            )
+                        } else {
+                            steeredResults.forEach { (section, item) ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(BubbleColor)
+                                        .clickable {
+                                            SettingsHighlight.pending = item.key
+                                            open(co.oto.music.ui.screens.devices.steeredSettingsRoute(section.id))
+                                        }
+                                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(IconBgColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(section.iconRes),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(11.dp))
+                                        Column {
+                                            Text(
+                                                text = item.title,
+                                                fontFamily = InterFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 16.sp,
+                                                color = Color.White
+                                            )
+                                            Text(
+                                                text = section.title,
+                                                fontFamily = InterFontFamily,
+                                                fontSize = 12.sp,
+                                                color = Color.White.copy(alpha = 0.55f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (results.isEmpty()) {
                         Text(
                             text = stringResource(R.string.settings_nothing_matches, query.text),
                             fontFamily = InterFontFamily,
@@ -225,16 +294,20 @@ fun OtoSettingsScreen(navController: NavController, pane: SettingsPane? = null) 
                         .fillMaxWidth()
                         .graphicsLayer { alpha = contentAlpha }
                 ) {
-                    RecommendedCard(recommendations = recommendations, open = open)
-
-                    // a build without the module feed (most forks) has no store to open
-                    if (ModuleFeed.FeedUrl.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(14.dp))
-                        ModuleStoreCard(
-                            onClick = { navController.navigate(ModuleBrowserRoute) },
+                    SteeringNote(devices)
+                    // while this phone steers a device, settings shows only the categories that device has too, in the phone's own category structure
+                    val steered = steeredDevice
+                    if (steered != null) {
+                        co.oto.music.ui.screens.devices.SteeredSettingsCategories(
+                            sections = steeredSections,
+                            selected = selected,
+                            open = open,
+                            onStop = devices.remote::stop,
                             modifier = Modifier.padding(horizontal = 20.dp),
                         )
+                        return@Column
                     }
+                    RecommendedCard(recommendations = recommendations, open = open)
 
                     Spacer(modifier = Modifier.height(18.dp))
 
@@ -451,4 +524,19 @@ internal fun CategoryBubble(
             )
         }
     }
+}
+
+// while this phone steers a device, the settings here win there too, so a line up top says so
+@Composable
+private fun SteeringNote(link: co.oto.music.ui.screens.devices.DevicesLink) {
+    val target by link.remote.target.collectAsState()
+    val steered = target ?: return
+    Text(
+        stringResource(R.string.remote_settings_follow, steered.name),
+        fontFamily = InterFontFamily,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = Color.White.copy(alpha = 0.6f),
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 14.dp),
+    )
 }

@@ -2,6 +2,7 @@
 
 package co.oto.music.ui.player.menu
 
+import co.oto.music.ui.screens.devices.rememberDevicesLink
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -79,6 +80,11 @@ fun SongDetailsSheet(
     val streaming by remember(song.id) {
         playerConnection.service.playingFrom.map { it.containsKey(song.id) }.distinctUntilChanged()
     }.collectAsState(initial = false)
+    // while this phone steers a device the song plays there, so the stream info is the one that device sent
+    val devicesLink = rememberDevicesLink()
+    val steering by devicesLink.remote.target.collectAsState()
+    val steeredNow by devicesLink.remote.now.collectAsState()
+    val remoteStream = steeredNow?.stream?.takeIf { steering != null && it.songId == song.id }
     val database = LocalDatabase.current
     val context = LocalContext.current
     // loaded here, so the card under the song and the about sheet share one lookup and the sheet opens already filled
@@ -137,7 +143,7 @@ fun SongDetailsSheet(
                     }
                     DetailRow(
                         title = stringResource(R.string.ps_details_stream_info),
-                        enabled = streaming,
+                        enabled = streaming || remoteStream != null,
                         onClick = { showStream = true },
                     ) {
                         DetailGlyph(R.drawable.graphic_eq)
@@ -158,7 +164,12 @@ fun SongDetailsSheet(
             )
         }
         if (showStream) {
-            co.oto.music.ui.player.info.StreamInfoSheet(onDismiss = { showStream = false })
+            val steeredName = steering?.name
+            if (remoteStream != null && steeredName != null) {
+                co.oto.music.ui.player.info.RemoteStreamInfoSheet(song, steeredName, remoteStream, onDismiss = { showStream = false })
+            } else {
+                co.oto.music.ui.player.info.StreamInfoSheet(onDismiss = { showStream = false })
+            }
         }
     }
 }

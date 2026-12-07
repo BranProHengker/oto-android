@@ -17,6 +17,8 @@ import co.oto.music.utils.reportException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -27,8 +29,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import javax.inject.Singleton
 
+// one for the whole app, so the player, the lyrics page, the car and downloads share one lookup and one cache per song
+@Singleton
 class LyricsHelper
 @Inject
 constructor(
@@ -48,43 +54,40 @@ constructor(
         context.dataStore.data.first()[LyricsOrderOverrideKey] ?: false
 
     private val cache = LruCache<String, List<LyricsResult>>(MAX_CACHE_SIZE)
-    private val bestCache = LruCache<String, LyricsWithProvider>(MAX_CACHE_SIZE)
+    private val bestCache = LruCache<String, LyricsWithProvider>(BEST_CACHE_SIZE)
     private var currentLyricsJob: Job? = null
+
+    // the lookup running for each song, so a second caller waits on it instead of asking every source again
+    private val inFlight = ConcurrentHashMap<String, Deferred<LyricsWithProvider>>()
+
+    // lookups outlive the caller that started them, a caller that stops waiting doesn't throw away an answer already on its way
+    private val lookupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**
      * Picks the best lyrics for [mediaMetadata] out of the enabled providers, in preference order.
      *
-     * Providers are tried in order and each result is *graded* rather than taken on faith. The old
-     * acceptance test was `contains("<") && contains(">") && contains(":")`, which is true of any
-     * LRC file with an emoticon in it, and which said nothing at all about what language came
-     * back — so a Chinese translation of an English song scored the same as the real thing and won
-     * on provider order alone. Grading compares three things, in this order of importance:
-     *
-     *  1. **Original script.** Decided from evidence about the song; see [pickBest].
-     *  2. **Timed at all.** Line or word timing beats plain text.
-     *  3. **Features.** Duet, word timing and backing vocals; more of them wins, duet counts most.
-     *  4. **Provider order.** Only breaks ties, unless the user turned on the order override.
-     *
-     * All enabled providers are queried, since the script comparison needs the full candidate set.
-     */
-    /**
-     * @param forceRefresh skip the in-memory result cache and re-query every provider. Required by
-     *   "refetch lyrics": that path deletes the stored row and asks again, and without this it
-     *   would be handed back the very result it was trying to discard.
+     * @param forceRefresh skip the in-memory result cache and re-query every provider.
      */
     suspend fun getLyrics(
         mediaMetadata: MediaMetadata,
         forceRefresh: Boolean = false,
     ): LyricsWithProvider {
+        val id = mediaMetadata.id
         if (forceRefresh) {
-            bestCache.remove(mediaMetadata.id)
-        } else {
-            bestCache.get(mediaMetadata.id)?.let { return it }
+            bestCache.remove(id)
+            return lookup(mediaMetadata)
         }
+        bestCache.get(id)?.let { return it }
+        val job = inFlight.computeIfAbsent(id) {
+            lookupScope.async(start = CoroutineStart.LAZY) { lookup(mediaMetadata) }
+        }
+        job.invokeOnCompletion { inFlight.remove(id, job) }
+        job.start()
+        return job.await()
+    }
 
-        // An imported file's own lyrics, from its tags: they're the file's, and they're there
-        // offline. Read before anything goes online, so offline mode still has them.
-        // Off the caller's thread: the player asks from the main one, and this reads the file.
+    private suspend fun lookup(mediaMetadata: MediaMetadata): LyricsWithProvider {
+        // An imported file's own lyrics, from its tags or sidecar .lrc: read first and off the main thread.
         mediaMetadata.localUri?.let { uriStr ->
             val parsedUri = android.net.Uri.parse(uriStr)
             withContext(Dispatchers.IO) { SidecarLyrics.find(context, parsedUri) }?.let { lyrics ->
@@ -115,9 +118,16 @@ constructor(
         // whose answer was nearly always thrown away.
         val (lastResort, regular) = providers.withIndex()
             .partition { it.value.name == YouTubeCaptionsLyricsProvider.name }
-        var candidates = fetchIndexed(mediaMetadata, regular)
+        // the first few sources together, then one at a time, and no more once what's in hand will do: asking all of them for every song flooded small community servers
+        var candidates = fetchIndexed(mediaMetadata, regular.take(FIRST_WAVE))
         // picking parses every candidate's lyrics, so it runs off the main thread the player calls from
         var best = withContext(Dispatchers.Default) { pickBest(mediaMetadata, candidates, providers.size, orderFirst) }
+        for ((order, provider) in regular.drop(FIRST_WAVE)) {
+            if (isSettled(mediaMetadata, best)) break
+            val found = fetchCandidate(mediaMetadata, provider, order) ?: continue
+            candidates = candidates + found
+            best = withContext(Dispatchers.Default) { pickBest(mediaMetadata, candidates, providers.size, orderFirst) }
+        }
         if (best == null && lastResort.isNotEmpty()) {
             candidates = candidates + fetchIndexed(mediaMetadata, lastResort)
             best = withContext(Dispatchers.Default) { pickBest(mediaMetadata, candidates, providers.size, orderFirst) }
@@ -146,11 +156,7 @@ constructor(
         val hasBackground: Boolean = false,
     )
 
-    /**
-     * Asks every enabled provider at once. They used to be asked one after another, so a song
-     * waited on the sum of eight network round trips (each with its own timeouts) before anything
-     * was shown, and switching source felt like nothing happened.
-     */
+    // asks every enabled provider at once for the source picker, which the user opens by hand to compare them all
     suspend fun fetchCandidates(
         mediaMetadata: MediaMetadata,
         providers: List<LyricsProvider>? = null,
@@ -216,47 +222,32 @@ constructor(
         bestCache.put(mediaId, choice)
     }
 
-    /**
-     * Picks the lyrics most likely to be the song as sung.
-     *
-     * Language comes first, and it is decided from evidence about the SONG rather than from the
-     * candidates alone:
-     *
-     *  1. A non-Latin title, artist or album ("夜に駆ける", "아이유") says what script the song is in.
-     *  2. Otherwise, YouTube's own lyrics or captions for this exact video, when they are in a
-     *     non-Latin script. They come from the video itself, not from a title search, so they
-     *     cannot be a different song or a translation fetched by mistake.
-     *  3. Otherwise, the language most sources agree on - by language, not just script, so an
-     *     Indonesian song's English translation counts against it. When most of the lyrics found
-     *     are in one language, the one or two in another lose to all of them, however well timed:
-     *     a translation or a different song is wrong however finely it is synced.
-     *  4. Otherwise (no clear majority) the old rule, narrowed: a non-Latin result beats a Latin
-     *     one (the Latin one being a translation or romanisation) only when it is Japanese or
-     *     Korean, or when two providers agree on it. A lone Chinese result for a song with a Latin
-     *     title is far more often a mismatched search hit than the original, and it used to win
-     *     outright, which is how English and Indonesian songs ended up showing Chinese lyrics.
-     *
-     * Then, among lyrics in the right language, timed beats plain, then the most features
-     * ([featureScore]), then provider order. With [orderFirst] the provider order comes before
-     * the features, so the user's sort decides, but never over the language or the timing.
-     *
-     * Not every source gets a say, though: the Chinese services and YouTube's auto captions only
-     * do when the better sources have nothing - see [eligible]. Null when nothing is left to pick
-     * from.
-     */
+    // good enough to stop asking: timed, and in the script the song's own title is written in when that isn't latin (romanised hindi counts for a hindi song)
+    private fun isSettled(mediaMetadata: MediaMetadata, best: ProviderCandidate?): Boolean {
+        if (best == null || best.sync < LyricsUtils.SyncKind.LINE) return false
+        val songScript = metadataScript(mediaMetadata)
+        return !isNative(songScript) ||
+            best.script == songScript ||
+            sameLanguageFamily(best.script, songScript) ||
+            (songScript == LyricsUtils.Script.DEVANAGARI && best.language == "hi-Latn")
+    }
+
+    private fun metadataScript(mediaMetadata: MediaMetadata): LyricsUtils.Script = LyricsUtils.dominantScript(
+        listOfNotNull(
+            mediaMetadata.title,
+            mediaMetadata.artists.joinToString(" ") { it.name },
+            mediaMetadata.album?.title,
+        ).joinToString(" ")
+    )
+
+    // picks the lyrics most likely to be the song as sung, language first from evidence about the song, then timed over plain, then features, then provider order, and the chinese services and auto captions only get a say when better sources have nothing
     private fun pickBest(
         mediaMetadata: MediaMetadata,
         candidates: List<ProviderCandidate>,
         providerCount: Int,
         orderFirst: Boolean,
     ): ProviderCandidate? {
-        val metadataScript = LyricsUtils.dominantScript(
-            listOfNotNull(
-                mediaMetadata.title,
-                mediaMetadata.artists.joinToString(" ") { it.name },
-                mediaMetadata.album?.title,
-            ).joinToString(" ")
-        )
+        val metadataScript = metadataScript(mediaMetadata)
         val referenceScript = (
             metadataScript.takeIf(::isNative)
                 ?: candidates
@@ -545,6 +536,12 @@ constructor(
 
     companion object {
         private const val MAX_CACHE_SIZE = 3
+
+        // the picked lyrics of the last songs, so going back to one doesn't ask anyone
+        private const val BEST_CACHE_SIZE = 50
+
+        // the top of the user's order asked together, these carry the word timing and duets
+        private const val FIRST_WAVE = 3
 
         /**
          * The provider of a lookup that couldn't go online (offline mode, or no network). Its

@@ -9,6 +9,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import co.oto.music.ui.theme.applyLookTransition
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +65,6 @@ import androidx.core.graphics.ColorUtils
 import androidx.media3.common.Player
 import co.oto.music.LocalArtworkColor
 import co.oto.music.LocalPlayerConnection
-import co.oto.music.extensions.toggleRepeatMode
 import co.oto.music.R
 import co.oto.music.ui.component.LocalPlayerBottomSheetState
 import kotlinx.coroutines.flow.collectLatest
@@ -621,7 +622,7 @@ fun BoxScope.StyleMenu(
                 label = androidx.compose.ui.res.stringResource(if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.string.ps_style_repeat_one else R.string.repeat),
                 icon = if (transport.repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
                 active = transport.repeatMode != Player.REPEAT_MODE_OFF,
-            ) { connection.player.toggleRepeatMode() },
+            ) { connection.toggleRepeat() },
         ) else emptyList()
         val queueLabel = androidx.compose.ui.res.stringResource(R.string.queue)
         val turnLabel = androidx.compose.ui.res.stringResource(
@@ -672,23 +673,41 @@ fun BoxScope.StyleMenu(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.graphicsLayer {
-                        val delay = order * 0.12f
-                        val p = ((reveal.value - delay) / (1f - delay)).coerceIn(0f, 1.2f)
-                        alpha = p.coerceIn(0f, 1f)
-                        val away = if (atBottom) 1f else -1f
-                        translationY = (1f - p) * 28.dp.toPx() * away
-                        val s = 0.7f + 0.3f * p
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (atStart) 0f else 1f, 0.5f)
+                        if (co.oto.music.ui.theme.LookTheme.flickerMotion) {
+                            applyLookTransition(reveal.value)
+                        } else {
+                            val delay = order * 0.12f
+                            val p = ((reveal.value - delay) / (1f - delay)).coerceIn(0f, 1.2f)
+                            alpha = p.coerceIn(0f, 1f)
+                            val away = if (atBottom) 1f else -1f
+                            translationY = (1f - p) * 28.dp.toPx() * away
+                            val s = 0.7f + 0.3f * p
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (atStart) 0f else 1f, 0.5f)
+                        }
                     },
                 ) {
                     // the circle stays nearest the edge the button sits on, the words face into the screen
+                    val labelInk = co.oto.music.ui.theme.LookTheme.ink ?: if (pill) Color.White else tones.ink
                     val label = @Composable {
-                        Text(text = item.label, style = co.oto.music.ui.player.chevronMenuLabelStyle(if (pill) Color.White else tones.ink, 13.sp))
+                        Text(text = item.label, style = co.oto.music.ui.player.chevronMenuLabelStyle(labelInk, 13.sp))
                     }
                     if (!atStart) label()
-                    StyleCircle(icon = item.icon, tones = tones, size = buttonSize + 6.dp, onClick = item.onClick, pill = pill, active = item.active, picture = item.picture)
+                    val itemShape = if (co.oto.music.ui.theme.LookShapes.square) androidx.compose.foundation.shape.RoundedCornerShape(0.dp) else CircleShape
+                    val itemRing = if (co.oto.music.ui.theme.LookTheme.outlinedDropdown) {
+                        androidx.compose.foundation.BorderStroke(
+                            co.oto.music.ui.theme.LookTheme.outline.coerceAtLeast(1.dp),
+                            co.oto.music.ui.theme.LookTheme.line ?: tones.ink,
+                        )
+                    } else null
+                    val itemTones = if (co.oto.music.ui.theme.LookTheme.noGrey) {
+                        tones.copy(
+                            chip = co.oto.music.ui.theme.LookTheme.surface ?: co.oto.music.ui.theme.LookTheme.background ?: tones.chip,
+                            ink = co.oto.music.ui.theme.LookTheme.ink ?: tones.ink,
+                        )
+                    } else tones
+                    StyleCircle(icon = item.icon, tones = itemTones, size = buttonSize + 6.dp, onClick = item.onClick, pill = pill, active = item.active, picture = item.picture, shape = itemShape, ring = itemRing)
                     if (atStart) label()
                 }
             }
@@ -720,17 +739,53 @@ internal fun MenuChevron(open: Boolean, tones: StyleTones, size: Dp, pill: Boole
     LaunchedEffect(open) { turn.animateTo(if (open) 1f else 0f, spring(dampingRatio = 0.55f, stiffness = 380f)) }
     val picture = if (open) art?.pictureOpen ?: art?.picture else art?.picture
     val turns = art?.turns ?: true
+    val effectiveShape = art?.shape ?: if (co.oto.music.ui.theme.LookShapes.square) androidx.compose.foundation.shape.RoundedCornerShape(0.dp) else CircleShape
+    val effectiveRing = art?.ring ?: if (co.oto.music.ui.theme.LookTheme.outlinedDropdown) {
+        androidx.compose.foundation.BorderStroke(
+            co.oto.music.ui.theme.LookTheme.outline.coerceAtLeast(1.dp),
+            co.oto.music.ui.theme.LookTheme.line ?: tones.ink,
+        )
+    } else null
+    val effectiveTones = if (co.oto.music.ui.theme.LookTheme.noGrey) {
+        tones.copy(
+            chip = co.oto.music.ui.theme.LookTheme.surface ?: co.oto.music.ui.theme.LookTheme.background ?: tones.chip,
+            ink = co.oto.music.ui.theme.LookTheme.ink ?: tones.ink,
+        )
+    } else tones
+    val customGlyph = co.oto.music.ui.theme.LookTheme.dropdownConfig.let { cfg ->
+        if (open) (cfg.chevronOpen ?: cfg.chevron) else cfg.chevron
+    }
+    if (picture == null && customGlyph != null) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .clip(effectiveShape)
+                .background(effectiveTones.chip)
+                .then(if (effectiveRing != null) Modifier.border(effectiveRing, effectiveShape) else Modifier)
+                .clickable { onOpenChange(!open) },
+        ) {
+            Text(
+                text = customGlyph,
+                color = effectiveTones.ink,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = 14.sp,
+                maxLines = 1,
+            )
+        }
+        return
+    }
     StyleCircle(
         icon = R.drawable.expand_less,
-        tones = tones,
+        tones = effectiveTones,
         size = size,
         pill = pill,
         onClick = { onOpenChange(!open) },
         picture = picture,
-        shape = art?.shape ?: CircleShape,
+        shape = effectiveShape,
         pictureTint = art?.tint,
         pictureScale = art?.scale ?: 0.5f,
-        ring = art?.ring,
+        ring = effectiveRing,
         // up-pointing art: turned to point down at rest when the menu drops below it; a module's own picture only when it asks
         modifier = Modifier.graphicsLayer {
             if (turns) rotationZ = (if (opensDown && picture == null) 180f else 0f) + turn.value * 180f

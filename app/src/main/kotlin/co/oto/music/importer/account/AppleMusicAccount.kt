@@ -9,14 +9,14 @@ import co.oto.music.importer.long
 import co.oto.music.importer.obj
 import co.oto.music.importer.path
 import co.oto.music.importer.string
+import co.oto.music.module.AppleMusicFavorites
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 private const val HOST = "https://amp-api.music.apple.com"
 private const val SERVICE = "Apple Music"
 private const val LIBRARY_SONGS_ID = "apple:library-songs"
-
-/** Names iOS gives the auto playlist of loved songs; those import as Liked songs. */
-private val FAVORITES_NAMES = setOf("favorite songs", "favourite songs")
 
 /**
  * Needs two tokens from the web player: the developer token (sent as the bearer) and the
@@ -64,7 +64,10 @@ private class AppleMusicLibrary(private val headers: Map<String, String>) : Acco
             val id = item.string("id") ?: return@forEachPage
             val attributes = item["attributes"].obj()
             val name = attributes?.string("name") ?: "Untitled playlist"
-            val isFavorites = name.lowercase() in FAVORITES_NAMES
+            val isFavorites = attributes != null && AppleMusicFavorites.isFavoriteSongs(
+                name = attributes.string("name"),
+                explicitFlag = (attributes["isFavoriteSongs"] as? JsonPrimitive)?.booleanOrNull,
+            )
             result += RemotePlaylist(
                 id = id,
                 name = name,

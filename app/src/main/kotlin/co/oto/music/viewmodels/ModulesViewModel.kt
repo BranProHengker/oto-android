@@ -24,6 +24,7 @@ import co.oto.music.module.ServerListModule
 import co.oto.music.module.ServerProblem
 import co.oto.music.module.StreamDrm
 import co.oto.music.module.TrackQuery
+import co.oto.music.backend.ServiceIntegrationBackend
 import co.oto.music.modules.CatalogModule
 import co.oto.music.modules.ModuleCatalog
 import co.oto.music.modules.ModuleRegistry
@@ -181,6 +182,7 @@ class ModulesViewModel @Inject constructor(
     fun signOut(id: String) {
         registry.module(id)?.signOut()
         modules.setEnabled(id, false)
+        ServiceIntegrationBackend.notifyAccountChanged()
         _steps.value = emptyList()
     }
 
@@ -190,6 +192,7 @@ class ModulesViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(Dispatchers.IO) { runCatching { registry.module(id)?.verifyAccount() } }
             modules.refresh()
+            ServiceIntegrationBackend.notifyAccountChanged()
             _checking.value = false
         }
     }
@@ -310,6 +313,7 @@ class ModulesViewModel @Inject constructor(
             val state = withContext(Dispatchers.IO) { runCatching { module.verifyAccount() }.getOrNull() } ?: module.accountState()
             // signing in is asking for it: the module plays from now on
             if (state is AccountState.SignedIn) modules.setEnabled(id, true) else modules.refresh()
+            ServiceIntegrationBackend.notifyAccountChanged()
             onDone(state)
         }
     }

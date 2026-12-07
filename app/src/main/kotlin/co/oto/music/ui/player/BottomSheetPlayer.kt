@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.media3.common.Player
 import co.oto.music.constants.PlayerHorizontalPadding
-import co.oto.music.extensions.toggleRepeatMode
 import co.oto.music.ui.component.BlurEffectCache
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -327,6 +326,13 @@ private fun PlayerSheet(
 
     var showExpandMenu by remember { mutableStateOf(false) }
     var seeVideo by remember { mutableStateOf(false) }
+    val remoteControl = co.oto.music.ui.screens.devices.rememberDevicesLink().remote
+    // if a controlling phone or computer toggles "see video", mirror it on this phone or tv too
+    LaunchedEffect(Unit) {
+        co.oto.music.link.LinkPlayer.remoteVideo.collect { on ->
+            if (on != null) seeVideo = on
+        }
+    }
     // a youtube video is playing on the cover, so the chevron offers the full video mode
     var videoShowing by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
@@ -965,7 +971,11 @@ private fun PlayerSheet(
                     showActionMenu = true
                 }
                 co.oto.music.ui.player.studio.PlayerMenuAction.SLEEP_TIMER -> showSleepTimer = true
-                co.oto.music.ui.player.studio.PlayerMenuAction.SEE_VIDEO -> seeVideo = !seeVideo
+                co.oto.music.ui.player.studio.PlayerMenuAction.SEE_VIDEO -> {
+                    val next = !seeVideo
+                    seeVideo = next
+                    if (remoteControl.target.value != null) remoteControl.setVideo(next)
+                }
                 co.oto.music.ui.player.studio.PlayerMenuAction.REPEAT -> playerConnection.player.toggleRepeatMode()
                 co.oto.music.ui.player.studio.PlayerMenuAction.SHUFFLE ->
                     playerConnection.cycleShuffleMode()
@@ -1159,6 +1169,16 @@ private fun PlayerSheet(
                         styleLyricsOpen = false
                         styleQueueOpen = false
                     }
+                }
+                androidx.compose.runtime.DisposableEffect(state, styleLyricsOpen, styleQueueOpen) {
+                    state.backInterceptor = {
+                        when {
+                            styleLyricsOpen -> { styleLyricsOpen = false; true }
+                            styleQueueOpen -> { styleQueueOpen = false; true }
+                            else -> false
+                        }
+                    }
+                    onDispose { state.backInterceptor = null }
                 }
                 // a module player can bring its own lyrics and queue pages; every other style gets mochy's
                 co.oto.music.ui.player.styles.StyleOrModuleLyricsPage(
@@ -1908,6 +1928,17 @@ private fun PlayerSheet(
         // and wins over - the sheet's own back handler: back shrinks the page into its card
         // first, then collapses the player. Not while collapsed: the page is remembered then,
         // and back belongs to the app.
+        androidx.compose.runtime.DisposableEffect(state, showQueue, showLyrics) {
+            state.backInterceptor = {
+                if (showQueue || showLyrics) {
+                    transition.close()
+                    true
+                } else {
+                    false
+                }
+            }
+            onDispose { state.backInterceptor = null }
+        }
         PageBackHandler(state, pageOpen = { showQueue || showLyrics }) { transition.close() }
 
         // the sheets' flags read in a scope of their own, so opening one doesn't recompose the whole player under it
@@ -1945,6 +1976,7 @@ private fun PlayerSheet(
                 fromLyrics = menuFromLyrics,
                 onFullVideo = enterVideoMode,
                 onEqualizer = openEqualizer,
+                onSongDetails = { showSongDetails = true },
                 onOpenRoute = { route ->
                     navController.navigate(route)
                     state.collapseSoft()

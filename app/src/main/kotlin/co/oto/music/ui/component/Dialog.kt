@@ -67,8 +67,9 @@ fun DefaultDialog(
         Surface(
             modifier = Modifier.padding(24.dp),
             shape = AlertDialogDefaults.shape,
-            color = AlertDialogDefaults.containerColor,
-            tonalElevation = AlertDialogDefaults.TonalElevation
+            color = co.oto.music.ui.theme.LookTheme.cardFill(AlertDialogDefaults.containerColor),
+            tonalElevation = if (co.oto.music.ui.theme.LookTheme.noGrey) 0.dp else AlertDialogDefaults.TonalElevation,
+            border = co.oto.music.ui.theme.LookTheme.border,
         ) {
             Column(
                 horizontalAlignment = horizontalAlignment,

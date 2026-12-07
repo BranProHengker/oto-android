@@ -72,8 +72,8 @@ import co.oto.music.ui.component.rememberSheetGrabberBend
 import co.oto.music.ui.component.underSheetHandle
 import co.oto.music.modules.skin.ActiveSkin
 
-val MenuSurface = Color(0xFF0B0B0C)
-val MenuRowSurface = Color(0xFF161619)
+val MenuSurface: Color get() = co.oto.music.ui.theme.LookTheme.cardFill(Color(0xFF0B0B0C))
+val MenuRowSurface: Color get() = co.oto.music.ui.theme.LookTheme.cardFill(Color(0xFF161619))
 
 /** resolved sheet surface/row/dim/corner colours from an active look module, clamped so sheets always stay readable */
 @Composable
@@ -392,11 +392,11 @@ fun MenuSheetSurface(
         val sheetBaseColor = resolvedSheetSurface()
         val sheetRecedeColor = resolvedSheetRowSurface()
         val sheetDim = activeSheet?.sheet?.dim ?: 0.6f
-        val sheetStroke = activeSheet?.sheet?.stroke
+        val sheetStroke = activeSheet?.sheet?.stroke ?: co.oto.music.ui.theme.LookTheme.outline.takeIf { it > 0.dp }
         val sheetStrokeColor = activeSheet?.sheet?.strokeColor?.onChrome(
             androidx.compose.material3.MaterialTheme.colorScheme.primary,
             activeSheet.values,
-        ) ?: Color.White.copy(alpha = 0.16f)
+        ) ?: co.oto.music.ui.theme.LookTheme.line ?: Color.White.copy(alpha = 0.16f)
 
         // the sheet's colour, stepping up to the row gray as it recedes; the fade behind its bar matches it
         val surfaceColor: () -> Color = remember(stack, entry, sheetBaseColor, sheetRecedeColor) {
@@ -561,13 +561,24 @@ fun MenuSheetSurface(
                             depth = entries.depthAbove(index)
                         }
                     }
-                    translationY = offsetPx.floatValue + shift
-                    if (depth > 0f) {
-                        val scale = 1f - (1f - RecedeScale) * depth.coerceAtMost(2f)
+                    val depthAlpha = if (depth > 0f) 1f - (depth - 1f).coerceIn(0f, 1f) else 1f
+                    val scale = if (depth > 0f) 1f - (1f - RecedeScale) * depth.coerceAtMost(2f) else 1f
+                    if (co.oto.music.ui.theme.LookTheme.flickerMotion && !pulling && offsetPx.floatValue > restingOffsetPx + 1f) {
+                        val vis = revealFraction().coerceIn(0f, 1f)
+                        val q = co.oto.music.ui.theme.stepProgress(vis, 300)
+                        translationY = restingOffsetPx + shift
+                        translationX = co.oto.music.ui.theme.glitchJitterDp(q).dp.toPx()
                         scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin(0.5f, 0f)
-                        alpha = 1f - (depth - 1f).coerceIn(0f, 1f)
+                        scaleY = scale * co.oto.music.ui.theme.glitchScaleY(q)
+                        alpha = depthAlpha * co.oto.music.ui.theme.flickerOf(q)
+                    } else {
+                        translationY = offsetPx.floatValue + shift
+                        if (depth > 0f) {
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            alpha = depthAlpha
+                        }
                     }
                     shape = sheetShape
                     clip = true

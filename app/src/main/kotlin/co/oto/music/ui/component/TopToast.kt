@@ -22,6 +22,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -116,8 +117,8 @@ object TopToaster {
     }
 }
 
-private val ToastCard = Color(0xFF1E1E1E)
-private val ToastSquare = Color(0xFFD9D9D9)
+private val ToastCard: Color get() = co.oto.music.ui.theme.LookTheme.cardFill(Color(0xFF1E1E1E))
+private val ToastSquare: Color get() = co.oto.music.ui.theme.LookTheme.placeholderFill(Color(0xFFD9D9D9))
 private val ToastError = Color(0xFFEE5A52)
 private val ToastEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
@@ -136,13 +137,17 @@ fun TopToastHost(modifier: Modifier = Modifier) {
             targetState = toast,
             contentKey = { it?.id },
             transitionSpec = {
-                (
-                    slideInVertically(spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium)) { -it - 40 } +
-                        fadeIn(tween(160)) +
-                        scaleIn(tween(320, easing = ToastEase), initialScale = 0.92f)
-                    ) togetherWith (
-                    slideOutVertically(tween(260, easing = ToastEase)) { -it - 40 } + fadeOut(tween(200))
-                    ) using SizeTransform(clip = false) { _, _ -> tween(1) }
+                if (co.oto.music.ui.theme.LookTheme.flickerMotion) {
+                    (co.oto.music.ui.theme.FlickerEnter togetherWith co.oto.music.ui.theme.FlickerExit) using SizeTransform(clip = false) { _, _ -> tween(1) }
+                } else {
+                    (
+                        slideInVertically(spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMedium)) { -it - 40 } +
+                            fadeIn(tween(160)) +
+                            scaleIn(tween(320, easing = ToastEase), initialScale = 0.92f)
+                        ) togetherWith (
+                        slideOutVertically(tween(260, easing = ToastEase)) { -it - 40 } + fadeOut(tween(200))
+                        ) using SizeTransform(clip = false) { _, _ -> tween(1) }
+                }
             },
             // full width, top-centred: with nothing left to show the box shrinks, and an exiting pill
             // would otherwise be re-aligned into the shrinking box and jump sideways before it leaves
@@ -168,14 +173,17 @@ private fun ToastPill(toast: TopToast) {
         delay(toast.durationMs)
         TopToaster.dismiss(toast.id)
     }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer { translationY = lift.value }
-            .shadow(14.dp, RoundedCornerShape(30.dp), clip = false, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(RoundedCornerShape(30.dp))
-            .background(ToastCard)
+        val toastShape = RoundedCornerShape(30.dp)
+        val toastBorder = co.oto.music.ui.theme.LookTheme.border
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationY = lift.value }
+                .then(if (toastBorder == null) Modifier.shadow(14.dp, toastShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+                .clip(toastShape)
+                .background(ToastCard)
+                .then(if (toastBorder != null) Modifier.border(toastBorder, toastShape) else Modifier)
             .pointerInput(toast.id) {
                 // dragging up closes it; it follows the finger only that way
                 detectVerticalDragGestures(

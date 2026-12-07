@@ -36,6 +36,7 @@ import co.oto.music.extensions.isInternetConnected
 import co.oto.music.extensions.isSyncEnabled
 import co.oto.music.importer.ImportSource
 import co.oto.music.importer.PendingYouTubeLikes
+import co.oto.music.importer.ServiceSyncEngine
 import co.oto.music.importer.SyncUndo
 import co.oto.music.importer.YouTubeLikesMemory
 import co.oto.music.models.toMediaMetadata
@@ -109,6 +110,7 @@ class SyncUtils @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
     private val scrobbler: Scrobbler,
+    private val serviceSyncEngine: ServiceSyncEngine,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         if (throwable !is CancellationException) {
@@ -238,6 +240,7 @@ class SyncUtils @Inject constructor(
     }
 
     fun tryAutoSync() {
+        serviceSyncEngine.syncConnectedInBackground()
         syncScope.launch {
             if (!isLoggedIn()) {
                 Timber.d("Skipping auto sync - user not logged in")
@@ -270,6 +273,7 @@ class SyncUtils @Inject constructor(
         syncScope.launch {
             syncChannel.send(SyncOperation.LikeSong(s))
         }
+        serviceSyncEngine.pushLikeBySongIdIfEnabled(s)
     }
 
     fun syncLikedSongs() {

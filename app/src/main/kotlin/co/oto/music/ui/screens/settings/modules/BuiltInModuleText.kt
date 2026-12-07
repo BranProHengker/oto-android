@@ -8,6 +8,7 @@ import co.oto.music.module.ModuleChoice
 import co.oto.music.module.applemusic.AppleMusicModule
 import co.oto.music.module.jiosaavn.JioSaavnModule
 import co.oto.music.module.monochrome.MonochromeModule
+import co.oto.music.module.spotify.SpotifyModule
 import co.oto.music.modules.ModuleEntry
 import co.oto.music.modules.ModuleOrigin
 import java.util.Locale
@@ -18,6 +19,7 @@ internal fun builtInModuleDescription(entry: ModuleEntry): String {
     if (entry.origin != ModuleOrigin.BuiltIn) return entry.module.info.description
     val resource = when (entry.module) {
         is AppleMusicModule -> R.string.builtin_module_apple_description
+        is SpotifyModule -> R.string.builtin_module_spotify_description
         is MonochromeModule -> R.string.builtin_module_monochrome_description
         is JioSaavnModule -> R.string.builtin_module_jiosaavn_description
         else -> return entry.module.info.description

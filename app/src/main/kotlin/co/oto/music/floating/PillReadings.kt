@@ -28,6 +28,7 @@ internal data class ReadingSettings(
     val language: String,
     val sourceLanguage: String,
     val mode: String,
+    val hangul: Boolean,
 )
 
 internal fun readingSettings(context: Context): Flow<ReadingSettings> = context.dataStore.data
@@ -35,9 +36,10 @@ internal fun readingSettings(context: Context): Flow<ReadingSettings> = context.
         ReadingSettings(
             romanize = RomanizeLanguageKeys.associateWith { prefs[it] ?: true },
             romanizedAsMain = prefs[LyricsRomanizeAsMainKey] ?: false,
-            language = prefs[TranslateLanguageKey]?.takeIf { it.isNotBlank() } ?: "en",
+            language = prefs[TranslateLanguageKey]?.takeIf { it.isNotBlank() } ?: co.oto.music.constants.defaultTranslateLanguage(),
             sourceLanguage = prefs[TranslateSourceLanguageKey]?.takeIf { it.isNotBlank() } ?: "auto",
             mode = prefs[TranslateModeKey] ?: "line",
+            hangul = (prefs[co.oto.music.constants.LyricsReadingScriptKey] ?: co.oto.music.constants.defaultReadingScript()) == "hangul",
         )
     }
     .distinctUntilChanged()
@@ -45,7 +47,7 @@ internal fun readingSettings(context: Context): Flow<ReadingSettings> = context.
 // every line's romanisation, worked out the way the lyrics page does it; null when the song is in nothing oto romanises
 internal suspend fun romanizedLines(lines: List<LyricsEntry>, settings: ReadingSettings): List<LineReading?>? {
     val out = arrayOfNulls<LineReading>(lines.size)
-    readSong(lines, allowed = { settings.romanize[it] != false }) { index, reading -> out[index] = reading }
+    readSong(lines, allowed = { settings.romanize[it] != false }, hangul = settings.hangul) { index, reading -> out[index] = reading }
     return out.takeIf { found -> found.any { !it?.text.isNullOrBlank() } }?.toList()
 }
 

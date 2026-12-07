@@ -65,7 +65,6 @@ class PrecisionSink(
         this.bufferSize = specifiedBufferSize
         this.outputChannels = outputChannels
         handedFormat = null
-        inspector?.onSinkConfigured(inputFormat)
         applyConfiguration()
     }
 

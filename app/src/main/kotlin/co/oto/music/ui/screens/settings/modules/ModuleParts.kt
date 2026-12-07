@@ -44,11 +44,11 @@ import coil3.compose.SubcomposeAsyncImage
 import co.oto.music.R
 import co.oto.music.module.AccountState
 import co.oto.music.module.ModuleFeature
+import co.oto.music.module.ServiceIds
 import co.oto.music.module.applemusic.AppleMusicModule
 import co.oto.music.module.monochrome.MonochromeModule
 import co.oto.music.modules.ModuleEntry
 import co.oto.music.modules.ModuleOrigin
-import co.oto.music.modules.browser.ModuleFeed
 import co.oto.music.modules.security.ModuleUrlGuard
 import co.oto.music.ui.screens.audiolab.LabColors
 import co.oto.music.ui.theme.InterFontFamily
@@ -63,7 +63,8 @@ internal val StatusOff = Color(0xFF5C5C63)
 internal val StatusTrouble = Color(0xFFFFB340)
 
 private fun logoFor(id: String): Int? = when (id) {
-    AppleMusicModule.Id -> R.drawable.provider_apple_music
+    ServiceIds.APPLE_MUSIC -> R.drawable.provider_apple_music
+    ServiceIds.SPOTIFY -> R.drawable.provider_spotify
     MonochromeModule.Id -> R.drawable.provider_monochrome
     else -> null
 }
@@ -80,9 +81,6 @@ internal fun artModel(art: String?): Any? {
     return raw.takeIf(ModuleUrlGuard::isSafeRemoteUrl)
 }
 
-/** a store picture as coil reads it: the feed's host is blocked for modules, so its own pictures are let through here and only here */
-internal fun storeArtModel(art: String?): Any? = art?.trim()?.takeIf(ModuleFeed::isOwnPicture) ?: artModel(art)
-
 /** the module's own icon, a built-in logo, or its first letter on a colour of its own when it has neither */
 @Composable
 internal fun ModuleLogo(id: String, name: String, size: Int = 46, art: String? = null, corner: Float = 0.26f, fromStore: Boolean = false) {
@@ -96,7 +94,7 @@ internal fun ModuleLogo(id: String, name: String, size: Int = 46, art: String? =
     ) {
         when {
             art != null -> SubcomposeAsyncImage(
-                model = if (fromStore) storeArtModel(art) else artModel(art),
+                model = artModel(art),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(size.dp),

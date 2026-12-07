@@ -51,8 +51,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -136,7 +134,13 @@ import co.oto.music.ui.component.pressBounce
 import co.oto.music.ui.component.rememberElementBlurAvailable
 import co.oto.music.ui.component.smoothstep
 import co.oto.music.ui.player.BackdropBlurTransformation
+import co.oto.music.ui.theme.CircleShape
 import co.oto.music.ui.theme.InterFontFamily
+import co.oto.music.ui.theme.RoundedCornerShape
+import co.oto.music.modules.skin.ThemeDetailLayout
+import co.oto.music.ui.component.LookDropdownMenu
+import co.oto.music.ui.theme.LookTheme
+import co.oto.music.ui.theme.lookFill
 import co.oto.music.ui.theme.rememberCoverThemeColor
 import co.oto.music.ui.utils.SoftBlurTransformation
 import co.oto.music.ui.utils.resize
@@ -332,9 +336,10 @@ fun PlaylistDetailScaffold(
     val handedCover = remember(sharedElementKey) { containerTransformCover(sharedElementKey) }
     val coverUrl = handedCover ?: coverUrl
     val playlistStyle by rememberEnumPreference(PlaylistStyleKey, defaultValue = PlaylistStyle.FLOW)
-    val effectiveShowCover = showCover && (roundCapsule || playlistStyle == PlaylistStyle.FLOW)
-    val effectiveRoundCapsule = roundCapsule || (showCover && playlistStyle == PlaylistStyle.MINIMAL)
-    val classicBackdrop = showCover && !roundCapsule && playlistStyle == PlaylistStyle.CLASSIC
+    val customDetailLayout = LookTheme.detailLayout != ThemeDetailLayout.Mochy
+    val effectiveShowCover = !customDetailLayout && showCover && (roundCapsule || playlistStyle == PlaylistStyle.FLOW)
+    val effectiveRoundCapsule = !customDetailLayout && (roundCapsule || (showCover && playlistStyle == PlaylistStyle.MINIMAL))
+    val classicBackdrop = !customDetailLayout && showCover && !roundCapsule && playlistStyle == PlaylistStyle.CLASSIC
     val framedCover: (@Composable (Modifier) -> Unit)? = remember(cover, coverUrl) {
         when {
             cover != null -> cover
@@ -351,7 +356,7 @@ fun PlaylistDetailScaffold(
     }
 
     val sampledThemeColor by rememberCoverThemeColor(if (cover != null) null else coverUrl)
-    val themeColor = if (cover != null) coverThemeColor else sampledThemeColor
+    val themeColor = if (LookTheme.noCoverTint) null else if (cover != null) coverThemeColor else sampledThemeColor
     val background = animateColorAsState(
         targetValue = themeColor ?: MaterialTheme.colorScheme.background,
         animationSpec = tween(600),
@@ -734,9 +739,14 @@ internal fun PlaylistTopBar(
             targetState = mode,
             contentKey = { it?.javaClass },
             transitionSpec = {
-                (fadeIn(tween(180, delayMillis = 60)) + slideInVertically(spring(dampingRatio = 0.8f, stiffness = 500f)) { -it / 3 })
-                    .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(160)) { -it / 4 })
-                    .using(SizeTransform(clip = false))
+                if (LookTheme.flickerMotion) {
+                    (co.oto.music.ui.theme.FlickerEnter togetherWith co.oto.music.ui.theme.FlickerExit)
+                        .using(SizeTransform(clip = false))
+                } else {
+                    (fadeIn(tween(180, delayMillis = 60)) + slideInVertically(spring(dampingRatio = 0.8f, stiffness = 500f)) { -it / 3 })
+                        .togetherWith(fadeOut(tween(110)) + slideOutVertically(tween(160)) { -it / 4 })
+                        .using(SizeTransform(clip = false))
+                }
             },
             label = "playlistTopBarMode",
         ) { shownMode ->
@@ -800,22 +810,32 @@ private fun PlaylistNormalBarRow(
         )
         Spacer(Modifier.weight(1f))
         if (onMoreClick != null) {
+            val btnBorder = LookTheme.border
+            val btnInk = LookTheme.ink ?: Color.White
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .drawBehind {
-                        val m = morph().coerceIn(0f, 1f)
-                        drawCircle(Color.Black.copy(alpha = 0.28f * (1f - m)))
-                        drawCircle(Color.White.copy(alpha = 0.18f * m))
-                    }
+                    .then(
+                        if (btnBorder != null || LookTheme.noGrey) {
+                            Modifier
+                                .background(LookTheme.cardFill(Color.Black))
+                                .then(if (btnBorder != null) Modifier.border(btnBorder, CircleShape) else Modifier)
+                        } else {
+                            Modifier.drawBehind {
+                                val m = morph().coerceIn(0f, 1f)
+                                drawCircle(Color.Black.copy(alpha = 0.28f * (1f - m)))
+                                drawCircle(Color.White.copy(alpha = 0.18f * m))
+                            }
+                        }
+                    )
                     .clickable(onClick = onMoreClick)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.more_horiz),
                     contentDescription = stringResource(R.string.options),
-                    tint = Color.White,
+                    tint = btnInk,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -869,6 +889,8 @@ private fun BackPill(
             if (showPill) BackPillGlass(glassState = glassState, tint = tint, shape = pillShape)
         }
 
+        val backBorder = LookTheme.border
+        val backInk = LookTheme.ink ?: Color.White
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -876,16 +898,24 @@ private fun BackPill(
                 .graphicsLayer { translationX = with(density) { 11.dp.toPx() } * morph() }
                 .size(30.dp)
                 .clip(CircleShape)
-                .drawBehind {
-                    val m = morph().coerceIn(0f, 1f)
-                    drawCircle(Color.Black.copy(alpha = 0.28f + 0.17f * m))
-                }
+                .then(
+                    if (backBorder != null || LookTheme.noGrey) {
+                        Modifier
+                            .background(LookTheme.cardFill(Color.Black))
+                            .then(if (backBorder != null) Modifier.border(backBorder, CircleShape) else Modifier)
+                    } else {
+                        Modifier.drawBehind {
+                            val m = morph().coerceIn(0f, 1f)
+                            drawCircle(Color.Black.copy(alpha = 0.28f + 0.17f * m))
+                        }
+                    }
+                )
                 .combinedClickable(onClick = onBackClick, onLongClick = onBackLongClick)
         ) {
             Icon(
                 painter = painterResource(R.drawable.arrow_back_ios),
                 contentDescription = stringResource(R.string.back_button_desc),
-                tint = Color.White,
+                tint = backInk,
                 modifier = Modifier
                     .size(16.dp)
                     .offset(x = 2.dp),
@@ -976,8 +1006,11 @@ fun PlaylistHeader(
     val framedCover = LocalPlaylistFramedCover.current
     // on its side the cover is already at the left, so the block heads the songs without a band or a framed cover of its own
     val sideBySide = LocalPlaylistSideBySide.current
-    val useMinimal = compact || (!sideBySide && playlistStyle == PlaylistStyle.MINIMAL)
-    val useClassic = !sideBySide && !compact && playlistStyle == PlaylistStyle.CLASSIC
+    val useTerminal = !sideBySide && LookTheme.detailLayout == ThemeDetailLayout.Terminal
+    val useMinimal = compact || LookTheme.detailLayout == ThemeDetailLayout.Compact || (!sideBySide && !useTerminal && playlistStyle == PlaylistStyle.MINIMAL)
+    val useClassic = !sideBySide && !compact && !useTerminal && !useMinimal && playlistStyle == PlaylistStyle.CLASSIC
+    val titleInk = LookTheme.ink ?: Color.White
+    val statsInk = LookTheme.muted ?: Color.White.copy(alpha = 0.62f)
 
     val body: @Composable () -> Unit = {
         Column(
@@ -987,48 +1020,100 @@ fun PlaylistHeader(
                 bottom = 14.dp,
             )
         ) {
-            if (useClassic && framedCover != null) {
-                Box(
-                    contentAlignment = Alignment.Center,
+            if (useTerminal) {
+                val frameWidth = LookTheme.outline.coerceAtLeast(1.dp)
+                val frameColor = LookTheme.line ?: titleInk
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 22.dp),
+                        .border(frameWidth, frameColor)
+                        .padding(10.dp),
                 ) {
-                    val shape = RoundedCornerShape(HomeCardCornerRadius)
-                    Box(
-                        modifier = Modifier
-                            .size(playlistClassicCoverSize())
-                            .clip(shape)
-                            .background(BoneColor),
-                    ) {
-                        framedCover(Modifier.fillMaxSize())
+                    if (framedCover != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(92.dp)
+                                .border(frameWidth, frameColor)
+                                .background(LookTheme.placeholderFill(Color.Black)),
+                        ) {
+                            framedCover(Modifier.fillMaxSize())
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "> $title",
+                            style = PlaylistCompactTitleStyle.copy(fontSize = 22.sp, lineHeight = 26.sp),
+                            color = titleInk,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (creators.isNotEmpty()) {
+                            Spacer(Modifier.height(3.dp))
+                            CreatorRow(creators, onCreatorClick)
+                        }
+                        if (stats.isNotEmpty()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = stats,
+                                style = PlaylistStatsStyle,
+                                color = statsInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (!description.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            PlaylistDescription(description)
+                        }
                     }
                 }
-            }
-            Text(
-                text = title,
-                style = if (useMinimal) PlaylistCompactTitleStyle else PlaylistTitleStyle,
-                color = Color.White,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (creators.isNotEmpty()) {
-                Spacer(Modifier.height(3.dp))
-                CreatorRow(creators, onCreatorClick)
-            }
-            if (!description.isNullOrBlank()) {
-                Spacer(Modifier.height(5.dp))
-                PlaylistDescription(description)
-            }
-            if (stats.isNotEmpty()) {
-                Spacer(Modifier.height(if (description.isNullOrBlank()) 3.dp else 6.dp))
+            } else {
+                if (useClassic && framedCover != null) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 22.dp),
+                    ) {
+                        val shape = RoundedCornerShape(HomeCardCornerRadius)
+                        Box(
+                            modifier = Modifier
+                                .size(playlistClassicCoverSize())
+                                .clip(shape)
+                                .background(LookTheme.placeholderFill(BoneColor))
+                                .then(LookTheme.border?.let { Modifier.border(it, shape) } ?: Modifier),
+                        ) {
+                            framedCover(Modifier.fillMaxSize())
+                        }
+                    }
+                }
                 Text(
-                    text = stats,
-                    style = PlaylistStatsStyle,
-                    color = Color.White.copy(alpha = 0.62f),
-                    maxLines = 1,
+                    text = title,
+                    style = if (useMinimal) PlaylistCompactTitleStyle else PlaylistTitleStyle,
+                    color = titleInk,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (creators.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    CreatorRow(creators, onCreatorClick)
+                }
+                if (!description.isNullOrBlank()) {
+                    Spacer(Modifier.height(5.dp))
+                    PlaylistDescription(description)
+                }
+                if (stats.isNotEmpty()) {
+                    Spacer(Modifier.height(if (description.isNullOrBlank()) 3.dp else 6.dp))
+                    Text(
+                        text = stats,
+                        style = PlaylistStatsStyle,
+                        color = statsInk,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -1076,7 +1161,7 @@ fun PlaylistHeader(
     if (sideBySide) {
         // the list already starts under the back button on its side, so the block needs no gap above it
         Column(modifier = modifier.fillMaxWidth()) { body() }
-    } else if (useMinimal || useClassic) {
+    } else if (useTerminal || useMinimal || useClassic) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -1148,13 +1233,15 @@ internal fun PlaylistDescription(text: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun PlayPill(isPlaying: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(50)
+    val contentTint = if (LookTheme.pureOutline) LookTheme.ink ?: Color.White else PillContent
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .pressBounce(interaction)
             .height(33.dp)
-            .clip(RoundedCornerShape(50))
-            .background(PillFill)
+            .clip(shape)
+            .lookFill(PillFill, shape)
             .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
             .animateContentSize(spring(dampingRatio = 0.7f, stiffness = 500f))
             .padding(start = 21.dp, end = 17.dp)
@@ -1167,7 +1254,7 @@ internal fun PlayPill(isPlaying: Boolean, onClick: () -> Unit) {
             Icon(
                 painter = painterResource(if (playing) R.drawable.ic_untitled_pause else R.drawable.ic_untitled_play),
                 contentDescription = null,
-                tint = PillContent,
+                tint = contentTint,
                 modifier = Modifier.size(15.dp),
             )
         }
@@ -1180,7 +1267,7 @@ internal fun PlayPill(isPlaying: Boolean, onClick: () -> Unit) {
             Text(
                 text = stringResource(if (playing) R.string.pause else R.string.play),
                 style = PillLabelStyle,
-                color = PillContent,
+                color = contentTint,
             )
         }
     }
@@ -1197,13 +1284,14 @@ internal fun CircleAction(
     val interaction = remember { MutableInteractionSource() }
     val spin = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val contentTint = if (LookTheme.pureOutline) LookTheme.ink ?: Color.White else PillContent
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .pressBounce(interaction)
             .size(33.dp)
             .clip(CircleShape)
-            .background(PillFill)
+            .lookFill(PillFill, CircleShape)
             .clickable(interactionSource = interaction, indication = RemoteFocus) {
                 if (spinOnClick) {
                     scope.launch {
@@ -1222,7 +1310,7 @@ internal fun CircleAction(
             Icon(
                 painter = painterResource(res),
                 contentDescription = contentDescription,
-                tint = PillContent,
+                tint = contentTint,
                 modifier = Modifier
                     .size(17.dp)
                     .graphicsLayer { rotationZ = spin.value * 360f },
@@ -1338,25 +1426,26 @@ fun <T : Enum<T>> PlaylistSortControl(
                 .clickable { expanded = true }
                 .padding(vertical = 4.dp)
         ) {
+            val sortInk = LookTheme.ink ?: Color.White
+            val sortMuted = LookTheme.muted ?: Color.White.copy(alpha = 0.72f)
             Text(
                 text = label(current).lowercase(),
                 style = PlaylistStatsStyle.copy(fontSize = 12.sp),
-                color = Color.White.copy(alpha = 0.72f),
+                color = sortMuted,
             )
-            Icon(
-                painter = painterResource(R.drawable.expand_more),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.72f),
-                modifier = Modifier
-                    .size(16.dp)
-                    .graphicsLayer { rotationZ = if (showDirection(current) && !descending) 180f else 0f }
+            co.oto.music.ui.component.LookChevronIcon(
+                expanded = showDirection(current) && !descending,
+                tint = sortMuted,
+                modifier = Modifier.size(16.dp),
             )
         }
-        DropdownMenu(
+        val menuInk = LookTheme.ink ?: Color.White
+        val menuMuted = LookTheme.muted ?: Color.White.copy(alpha = 0.7f)
+        LookDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(18.dp),
-            containerColor = Color(0xFF1E1F23),
+            defaultShape = RoundedCornerShape(18.dp),
+            defaultContainerColor = Color(0xFF1E1F23),
         ) {
             options.forEach { option ->
                 DropdownMenuItem(
@@ -1364,7 +1453,7 @@ fun <T : Enum<T>> PlaylistSortControl(
                         Text(
                             text = label(option),
                             style = TrackTitleStyle,
-                            color = if (option == current) Color.White else Color.White.copy(alpha = 0.7f),
+                            color = if (option == current) menuInk else menuMuted,
                         )
                     },
                     trailingIcon = if (option == current && showDirection(option)) {
@@ -1372,7 +1461,7 @@ fun <T : Enum<T>> PlaylistSortControl(
                             Icon(
                                 painter = painterResource(R.drawable.expand_more),
                                 contentDescription = stringResource(if (descending) R.string.pc_sort_descending else R.string.pc_sort_ascending),
-                                tint = Color.White,
+                                tint = menuInk,
                                 modifier = Modifier
                                     .size(18.dp)
                                     .graphicsLayer { rotationZ = if (descending) 0f else 180f }

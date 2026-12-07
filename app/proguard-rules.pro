@@ -143,12 +143,6 @@
     native <methods>;
 }
 
-# Module store native signing bridge
--keep class co.oto.music.modules.browser.StoreSignature { *; }
--keepclassmembers class co.oto.music.modules.browser.StoreSignature {
-    native <methods>;
-}
-
 ## Modules from a zip
 # a zip module's own code reaches oto only through these, by their original names
 -keep class co.oto.music.module.bridge.shared.** { *; }

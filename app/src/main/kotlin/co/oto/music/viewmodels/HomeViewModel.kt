@@ -31,8 +31,10 @@ import co.oto.music.constants.DisableAiFilterKey
 import co.oto.music.constants.HideExplicitKey
 import co.oto.music.constants.HideVideoSongsKey
 import co.oto.music.constants.HideYoutubeShortsKey
+import co.oto.music.constants.HomeSearchProviderKey
 import co.oto.music.constants.OfflineModeKey
 import co.oto.music.constants.InnerTubeCookieKey
+import co.oto.music.constants.SpotifyClientModeKey
 import co.oto.music.constants.QuickPicks
 import co.oto.music.constants.QuickPicksKey
 import co.oto.music.db.MusicDatabase
@@ -155,6 +157,9 @@ class HomeViewModel @Inject constructor(
     /** "Because you like", "More like", genre and new-release rows, in the order Home shows them */
     val homeCategories = MutableStateFlow<List<HomeCategory>?>(null)
     private val categoryParts = ConcurrentHashMap<HomeCategory.Kind, List<HomeCategory>>()
+
+    /** Non-null when an external service module (Spotify, Apple Music, etc.) is replacing Home & Algorithm */
+    val activeHomeServiceName = MutableStateFlow<String?>(null)
 
     /** YouTube's own all-video shelves in the feed, by section index */
     val feedVideoKinds: StateFlow<Map<Int, FeedVideoKind>> = homePage
@@ -902,7 +907,69 @@ class HomeViewModel @Inject constructor(
         return "trending" in titleLower || "community" in titleLower
     }
 
+    private suspend fun loadServiceHomePhase() {
+        val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+        val hideAi = hidesAi()
+
+        // Clear any YouTube-only shelves so the Home screen belongs purely to the active service module
+        communityPlaylists.value = null
+        liveShows.value = null
+        musicVideos.value = null
+        explorePage.value = null
+        accountPlaylists.value = null
+        similarRecommendations.value = null
+        starterSongs.value = emptyList()
+        categoryParts.clear()
+
+        val feed = ServiceHomeProvider.loadHomeFeed(context, database, hideExplicit) ?: return
+        activeHomeServiceName.value = feed.serviceName
+
+        val filteredDaily = feed.dailyDiscover.filterNot { hideAi && (it.recommendation as? SongItem)?.isAiMusic() == true }
+        if (filteredDaily.isNotEmpty()) {
+            dailyDiscover.value = filteredDaily
+        }
+
+        val filteredCategories = feed.categories.mapNotNull { row ->
+            row.copy(items = row.items.filterNot { hideAi && (it as? SongItem)?.isAiMusic() == true }).takeIf { it.items.isNotEmpty() }
+        }
+        if (filteredCategories.isNotEmpty()) {
+            filteredCategories.groupBy { it.kind }.forEach { (k, v) -> categoryParts[k] = v }
+            homeCategories.value = HomeRecommender.arrange(categoryParts.toMap())
+        } else {
+            homeCategories.value = emptyList()
+        }
+
+        val filteredSections = feed.homePage.sections.mapNotNull { section ->
+            val kept = section.items.filterNot { hideAi && (it as? SongItem)?.isAiMusic() == true }
+            if (kept.isEmpty()) null else section.copy(items = kept)
+        }
+        homePage.value = feed.homePage.copy(sections = filteredSections)
+        allTimeHits.value = feed.allTimeHits.filterNot { hideAi && it.isAiMusic() }.takeIf { it.isNotEmpty() }
+        artistListItems.value = feed.artistGroups.takeIf { it.isNotEmpty() }
+        allYtItems.value = filteredSections.flatMap { it.items } + filteredCategories.flatMap { it.items }
+    }
+
+    private fun clearOnlineHomeForProviderSwitch() {
+        homePage.value = null
+        explorePage.value = null
+        dailyDiscover.value = null
+        communityPlaylists.value = null
+        liveShows.value = null
+        musicVideos.value = null
+        allTimeHits.value = null
+        artistListItems.value = null
+        similarRecommendations.value = null
+        accountPlaylists.value = null
+        categoryParts.clear()
+        homeCategories.value = null
+    }
+
     private suspend fun loadNetworkDataPhase() {
+        if (ServiceHomeProvider.isActive(context)) {
+            loadServiceHomePhase()
+            return
+        }
+        activeHomeServiceName.value = null
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
@@ -1018,7 +1085,7 @@ class HomeViewModel @Inject constructor(
     val isLoadingMore: StateFlow<Boolean> = _isLoadingMore
 
     fun loadMoreYouTubeItems(continuation: String?) {
-        if (continuation == null || _isLoadingMore.value) return
+        if (continuation == null || _isLoadingMore.value || activeHomeServiceName.value != null) return
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
@@ -1123,6 +1190,10 @@ class HomeViewModel @Inject constructor(
             artistPages.clear()
             loadLocalDataPhase()
             if (context.dataStore.get(OfflineModeKey, false)) return
+            if (ServiceHomeProvider.isActive(context)) {
+                loadServiceHomePhase()
+                return
+            }
             supervisorScope {
                 launchSafely { getDailyDiscover() }
                 launchSafely { loadCategories() }
@@ -1216,6 +1287,7 @@ class HomeViewModel @Inject constructor(
         }
 
         viewModelScope.launch(Dispatchers.IO) {
+            if (ServiceHomeProvider.isActive(context)) return@launch
             homeFeedCache.loadHomePage()?.let { homePage.value = it }
             homeFeedCache.loadCommunityPlaylists()?.let { communityPlaylists.value = it }
             homeFeedCache.loadAllTimeHits()?.let { allTimeHits.value = it }
@@ -1274,6 +1346,26 @@ class HomeViewModel @Inject constructor(
                         accountPlaylists.value = null
                     }
                 }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            // Live switch: whenever Spotify/Apple Music Home & Search is toggled or signed in/out, swap Home immediately
+            var seenInitial = false
+            combine(
+                context.dataStore.data
+                    .map { (it[HomeSearchProviderKey] ?: "") to (it[SpotifyClientModeKey] ?: false) }
+                    .distinctUntilChanged(),
+                co.oto.music.backend.ServiceIntegrationBackend.stateVersion,
+            ) { pref, _ -> pref }.collectLatest { (provider, legacySpotify) ->
+                if (!seenInitial) {
+                    seenInitial = true
+                    return@collectLatest
+                }
+                val wantsService = provider.isNotBlank() || legacySpotify
+                clearOnlineHomeForProviderSwitch()
+                if (!wantsService) activeHomeServiceName.value = null
+                load()
+            }
         }
 
         viewModelScope.launch(Dispatchers.IO) {

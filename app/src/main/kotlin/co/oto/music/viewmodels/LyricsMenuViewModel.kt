@@ -100,7 +100,7 @@ constructor(
             // offline, a refetch would replace the lyrics there are with "not found"
             if (lyricsWithProvider.provider == co.oto.music.lyrics.LyricsHelper.NoConnectionProvider) return@launch
             database.query {
-                upsert(LyricsEntity(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider))
+                upsert(LyricsEntity.fromLookup(mediaMetadata.id, lyricsWithProvider.lyrics, lyricsWithProvider.provider))
             }
         }
     }

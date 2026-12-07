@@ -55,6 +55,8 @@ import co.oto.music.ui.component.SheetPillButton
 import co.oto.music.ui.component.SheetSearchField
 import co.oto.music.extensions.isUserLoggedIn
 import co.oto.music.importer.PlaylistAddedHere
+import co.oto.music.importer.ServiceSyncEngine
+import co.oto.music.models.toMediaMetadata
 import co.oto.music.viewmodels.PlaylistsViewModel
 import com.music.innertube.YouTube
 import com.music.innertube.utils.completed
@@ -131,7 +133,14 @@ internal suspend fun addToPlaylistKeepingSync(
     }
     announceAddedToPlaylist(database, playlist, ids, context)
 
-    if (browseId == null || !playlist.playlist.isEditable || !context.isUserLoggedIn()) return
+    if (browseId == null) {
+        val nonLocal = database.getSongsByIds(ids).filterNot { it.song.isLocal }.map { it.toMediaMetadata() }
+        if (nonLocal.isNotEmpty()) {
+            ServiceSyncEngine.from(context)?.pushPlaylistTracksAddedIfLinked(playlist.id, nonLocal)
+        }
+        return
+    }
+    if (!playlist.playlist.isEditable || !context.isUserLoggedIn()) return
 
     val nonLocalIds = database.getSongsByIds(ids).filterNot { it.song.isLocal }.map { it.id }.ifEmpty { ids }
     if (nonLocalIds.isEmpty()) return

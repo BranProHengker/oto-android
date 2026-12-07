@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
 import androidx.compose.foundation.layout.requiredWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -74,6 +73,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import co.oto.music.constants.NavigationBarAnimationSpec
+import co.oto.music.ui.theme.LookShapes
+import co.oto.music.ui.theme.RoundedCornerShape
+import co.oto.music.ui.theme.LookTheme
+import co.oto.music.ui.theme.glitchJitterDp
+import co.oto.music.ui.theme.lookFade
+import co.oto.music.ui.theme.stepProgress
+import co.oto.music.ui.theme.squarable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
@@ -233,7 +239,15 @@ fun BottomSheet(
                     .fillMaxSize()
                     .graphicsLayer {
                         val y = (state.expandedBound - state.value).toPx().coerceAtLeast(0f)
-                        translationY = y
+                        if (LookTheme.flickerMotion && state.progress > 0.01f && state.progress < 0.99f) {
+                            val q = stepProgress(state.progress, 300)
+                            translationY = 0f
+                            translationX = glitchJitterDp(q).dp.toPx()
+                            scaleY = co.oto.music.ui.theme.glitchScaleY(q)
+                            alpha = co.oto.music.ui.theme.flickerOf(q)
+                        } else {
+                            translationY = y
+                        }
                         // Pre-built shapes: this block runs every frame of the drag, and
                         // allocating a RoundedCornerShape per frame is pure churn.
                         shape = if (!state.isExpanded) sheetCornerShape else RectangleShape
@@ -267,7 +281,9 @@ fun BottomSheet(
                     }
             ) {
                 if (!state.isCollapsed && !state.isDismissed) {
-                    BackHandler(onBack = state::collapseSoft)
+                    BackHandler {
+                        if (state.backInterceptor?.invoke() != true) state.collapseSoft()
+                    }
                 }
 
                 // Composing the sheet content is expensive, and gating it on `!isCollapsed`
@@ -282,7 +298,11 @@ fun BottomSheet(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = ((state.progress - 0.15f) * 4).coerceIn(0f, 1f)
+                                val p = ((state.progress - 0.15f) * 4).coerceIn(0f, 1f)
+                                alpha = lookFade(p)
+                                if (LookTheme.glitchMotion && p > 0f && p < 1f) {
+                                    translationX = glitchJitterDp(stepProgress(p, 260)).dp.toPx()
+                                }
                             },
                         content = content
                     )
@@ -702,10 +722,14 @@ fun BottomSheet(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-
                                     val p = state.progress.coerceIn(0f, 1f)
-                                    scaleX = 1.10f - (0.10f * p)
-                                    scaleY = 1.10f - (0.10f * p)
+                                    if (LookTheme.flickerMotion) {
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                    } else {
+                                        scaleX = 1.10f - (0.10f * p)
+                                        scaleY = 1.10f - (0.10f * p)
+                                    }
                                 }
                         ) {
                             background()
@@ -724,8 +748,13 @@ fun BottomSheet(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
-
-                                    alpha = ((state.progress.coerceIn(0f, 1f) - 0.25f) / 0.60f).coerceIn(0f, 1f)
+                                    val p = ((state.progress.coerceIn(0f, 1f) - 0.25f) / 0.60f).coerceIn(0f, 1f)
+                                    alpha = lookFade(p)
+                                    if (LookTheme.glitchMotion && p > 0f && p < 1f) {
+                                        val q = stepProgress(p, 260)
+                                        translationX = glitchJitterDp(q).dp.toPx()
+                                        scaleY = co.oto.music.ui.theme.glitchScaleY(q)
+                                    }
                                 }
                         ) {
                             content()
@@ -832,7 +861,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectSh
 @Composable
 private fun SheetBackHandler(state: BottomSheetState) {
     if (!state.isCollapsed && !state.isDismissed) {
-        BackHandler(onBack = state::collapseSoft)
+        BackHandler {
+            if (state.backInterceptor?.invoke() != true) state.collapseSoft()
+        }
     }
 }
 
@@ -854,6 +885,9 @@ class BottomSheetState(
      */
     private val anchor: () -> Int = { -1 },
 ) : DraggableState by draggableState {
+    /** Optional handler run before collapsing on Back (e.g. closing Lyrics or Queue first). */
+    var backInterceptor: (() -> Boolean)? = null
+
     val dismissedBound: Dp
         get() = animatable.lowerBound!!
 

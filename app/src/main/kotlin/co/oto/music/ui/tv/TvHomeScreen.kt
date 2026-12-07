@@ -380,6 +380,7 @@ private fun rememberHomeRows(viewModel: HomeViewModel, keepListening: List<Local
         HomeCategory.Kind.MoreLikeArtist to stringResource(R.string.home_more_like),
         HomeCategory.Kind.YourGenre to stringResource(R.string.home_because_you_listen_to),
         HomeCategory.Kind.NewGenre to stringResource(R.string.home_try_something_new),
+        HomeCategory.Kind.SpotifyForYou to stringResource(R.string.home_spotify_for_you),
     )
     val newFromArtists = stringResource(R.string.home_new_from_your_artists)
 
@@ -389,8 +390,8 @@ private fun rememberHomeRows(viewModel: HomeViewModel, keepListening: List<Local
             fun addCategories(count: Int = 1) = repeat(count) {
                 val category = pending.removeFirstOrNull() ?: return@repeat
                 val title = when (category.kind) {
-                    HomeCategory.Kind.NewFromArtists -> newFromArtists
-                    else -> labels[category.kind]?.let { "$it · ${category.title}" } ?: category.title
+                    HomeCategory.Kind.NewFromArtists -> category.label?.let { "$it · $newFromArtists" } ?: newFromArtists
+                    else -> (category.label ?: labels[category.kind])?.let { "$it · ${category.title}" } ?: category.title
                 }
                 if (category.items.isNotEmpty()) add(TvHomeRow.Online("category_${category.id}", title, category.items))
             }

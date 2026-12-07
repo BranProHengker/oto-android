@@ -134,6 +134,14 @@ fun SearchScreen(
     val playerConnection = LocalPlayerConnection.current
     val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
     val offlineMode by rememberPreference(co.oto.music.constants.OfflineModeKey, defaultValue = false)
+    val homeProvider by rememberPreference(co.oto.music.constants.HomeSearchProviderKey, defaultValue = "")
+    val legacySpotifyMode by rememberPreference(co.oto.music.constants.SpotifyClientModeKey, defaultValue = false)
+    val serviceStateVersion by co.oto.music.backend.ServiceIntegrationBackend.stateVersion.collectAsState()
+    val activeServiceName = remember(homeProvider, legacySpotifyMode, serviceStateVersion) {
+        val id = homeProvider.ifBlank { if (legacySpotifyMode) co.oto.music.module.ServiceIds.SPOTIFY else "" }
+        id.takeIf { it.isNotBlank() && co.oto.music.backend.ServiceIntegrationBackend.isSignedIn(it) }
+            ?.let { co.oto.music.backend.ServiceIntegrationBackend.module(it)?.info?.name }
+    }
     val profilePicStr by rememberPreference(ProfilePicUriKey, defaultValue = "")
 
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -204,6 +212,7 @@ fun SearchScreen(
     LaunchedEffect(active) {
         if (active) {
             runCatching { focusRequester.requestFocus() }
+            keyboardController?.show()
         } else {
             keyboardController?.hide()
         }
@@ -297,7 +306,11 @@ fun SearchScreen(
                 value = query,
                 onValueChange = { query = it },
                 onSearch = commit,
-                placeholder = stringResource(R.string.search_tracks_placeholder),
+                placeholder = if (activeServiceName != null) {
+                    stringResource(R.string.search_service_placeholder, activeServiceName)
+                } else {
+                    stringResource(R.string.search_tracks_placeholder)
+                },
                 focused = active,
                 leading = if (active) {
                     {
@@ -413,9 +426,17 @@ private fun SearchBrowseContent(
                                     coverKey(item.endpoint.browseId, item.endpoint.params)
                                 ].orEmpty(),
                                 onClick = {
-                                    navController.navigate(
-                                        "genre/${item.endpoint.browseId}?params=${item.endpoint.params}"
-                                    )
+                                    if (item.endpoint.browseId.startsWith(co.oto.music.viewmodels.SERVICE_CATEGORY_PREFIX)) {
+                                        val categoryQuery = co.oto.music.viewmodels.parseServiceCategoryQuery(
+                                            item.endpoint.browseId,
+                                            item.title,
+                                        )
+                                        navController.navigate(searchRoute(categoryQuery))
+                                    } else {
+                                        navController.navigate(
+                                            "genre/${item.endpoint.browseId}?params=${item.endpoint.params}"
+                                        )
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                             )

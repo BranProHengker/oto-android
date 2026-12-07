@@ -9,6 +9,7 @@ import co.oto.music.R
 import com.music.innertube.YouTube
 import co.oto.music.db.MusicDatabase
 import co.oto.music.db.entities.PlaylistEntity
+import co.oto.music.importer.ServiceSyncEngine
 import co.oto.music.playlistcover.CoverChoice
 import co.oto.music.playlistcover.PlaylistCoverStore
 import co.oto.music.playlistcover.PlaylistCoverStyle
@@ -99,7 +100,12 @@ fun PopupSheetState.showEditPlaylistSheet(
                                 PlaylistCoverStore.deleteStale(appContext, playlist.id, thumbnail)
                             }
                             if (titleChanged) {
-                                current.browseId?.let { runCatching { YouTube.renamePlaylist(it, name) } }
+                                val bid = current.browseId
+                                if (bid != null) {
+                                    runCatching { YouTube.renamePlaylist(bid, name) }
+                                } else {
+                                    ServiceSyncEngine.from(appContext)?.pushPlaylistRenameIfLinked(current.id, name)
+                                }
                             }
 
                             withContext(Dispatchers.Main) { sheet?.dismiss() }

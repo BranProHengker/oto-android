@@ -20,7 +20,7 @@ data class ModuleInfo(
 )
 
 /** what a module brings to oto, one module can bring several; AudioProcessor is effects for the mixer, listed in the manifest's "audio" */
-enum class ModuleFeature { AudioSource, Lyrics, Look, Metadata, AudioProcessor }
+enum class ModuleFeature { AudioSource, Lyrics, Look, Metadata, AudioProcessor, Catalog, Cover, Canvas, Integration }
 
 /** a module's own pictures: a square icon for its row and a wide banner over its page, each a link or a file path; null keeps oto's own */
 interface ModuleArt : OtoModule {

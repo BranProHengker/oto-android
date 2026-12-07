@@ -87,7 +87,30 @@ internal fun PageWipe(
         PeekPage(pageOffset = pageOffset, modifier = modifier, content = content)
         return
     }
-    val blurPx = if (blur) with(LocalDensity.current) { PageSwitchBlur.toPx() } else 0f
+    val blurPx = if (blur && !co.oto.music.ui.theme.LookTheme.noBlur) with(LocalDensity.current) { PageSwitchBlur.toPx() } else 0f
+    if (co.oto.music.ui.theme.LookTheme.flickerMotion) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val d = pageOffset()
+                    // zero horizontal wipe/scroll under glitch/flicker mode: stepped cut + flicker
+                    translationX = -d * size.width
+                    val vis = (1f - abs(d)).coerceIn(0f, 1f)
+                    if (abs(d) >= PageWipeHidden) {
+                        alpha = 0f
+                    } else if (vis < 0.99f) {
+                        val q = co.oto.music.ui.theme.stepProgress(vis, 280)
+                        alpha = co.oto.music.ui.theme.flickerOf(q)
+                        translationX += co.oto.music.ui.theme.glitchJitterDp(q).dp.toPx()
+                    } else {
+                        alpha = 1f
+                    }
+                },
+            content = content,
+        )
+        return
+    }
     val pageLayer = rememberGraphicsLayer()
     val sourceEdge = remember { PageWipeEdge() }
     Box(

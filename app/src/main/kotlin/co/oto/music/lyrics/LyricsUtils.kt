@@ -1145,18 +1145,20 @@ object LyricsUtils {
      * Romanises Japanese [text] **once, with full sentence context**, returning each token's
      * reading tagged with the character range it came from.
      *
-     * The context matters: kuromoji picks a kanji's reading from its neighbours, so feeding it one
-     * word at a time gets measurably worse readings than feeding it the line. But rendering wants
-     * per-word readings, so the answer is not "romanise per word" — it is "romanise the line and
-     * keep the offsets", which is what this returns. Callers regroup the tokens onto whatever word
-     * boundaries they care about via [wordCharRanges].
+     * spoken: how the word is said rather than spelled (the particle は as wa, 東京 as toーkyoー),
+     * with each long vowel kept as a dash, for the hangul readings.
      */
-    suspend fun romanizeJapaneseAligned(text: String): List<Pair<IntRange, String>> =
+    suspend fun romanizeJapaneseAligned(text: String, spoken: Boolean = false): List<Pair<IntRange, String>> =
         withContext(Dispatchers.Default) {
             val tokens = kuromojiTokenizer.tokenize(text)
+            fun readingOf(token: com.atilika.kuromoji.ipadic.Token): String {
+                val said = token.pronunciation?.takeIf { spoken && it.isNotEmpty() && it != "*" }
+                    ?: readingOf(token.surface, token.reading)
+                return if (spoken) said.replace('ー', '-') else said
+            }
             tokens.mapIndexed { index, token ->
-                val reading = readingOf(token.surface, token.reading)
-                val nextReading = tokens.getOrNull(index + 1)?.let { readingOf(it.surface, it.reading) }
+                val reading = readingOf(token)
+                val nextReading = tokens.getOrNull(index + 1)?.let { readingOf(it) }
                 val start = token.position
                 (start until start + token.surface.length) to katakanaToRomaji(reading, nextReading)
             }
@@ -1164,17 +1166,10 @@ object LyricsUtils {
 
     /**
      * Per-word readings for [text], positioned over the characters they belong to.
-     *
-     * Returns kuromoji's own tokens rather than regrouping them onto the provider's syllable
-     * timings. An earlier version did regroup, and it was wrong twice over: Apple's Japanese
-     * timings are per *syllable* (13-22 per line), and a single kuromoji token spans several of
-     * them — so every syllable in a token got that token's whole reading and the output repeated
-     * itself. Kuromoji's tokens already are the word boundaries a reader wants a reading over.
-     *
      * Returns null when there is nothing useful to show, so callers can skip the ruby row.
      */
-    suspend fun rubyFor(text: String, script: Script): List<RubyToken>? = when (script) {
-        Script.KANA -> romanizeJapaneseAligned(text)
+    suspend fun rubyFor(text: String, script: Script, spoken: Boolean = false): List<RubyToken>? = when (script) {
+        Script.KANA -> romanizeJapaneseAligned(text, spoken)
             .mapNotNull { (range, reading) ->
                 val clean = reading.trim()
                 // Latin runs inside Japanese lyrics ("pool", "JANE DOE") are already readable;

@@ -56,7 +56,6 @@ import androidx.media3.common.Player
 import co.oto.music.LocalPlayerConnection
 import co.oto.music.R
 import co.oto.music.constants.FlagshipTransportLayout
-import co.oto.music.extensions.toggleRepeatMode
 import co.oto.music.ui.component.tapOrHold
 import co.oto.music.ui.player.HoldFastFactor
 import co.oto.music.ui.player.HoldSlowFactor
@@ -213,7 +212,7 @@ fun FlagshipTransportRow(
                         RepeatButton(
                             repeatMode = transportState.repeatMode,
                             iconSize = DpSize(unit * RepeatIconWidth, unit * RepeatIconHeight),
-                            onClick = playerConnection.player::toggleRepeatMode,
+                            onClick = playerConnection::toggleRepeat,
                             description = stringResource(R.string.flagship_repeat),
                             touch = fiveOuterTouch,
                         )

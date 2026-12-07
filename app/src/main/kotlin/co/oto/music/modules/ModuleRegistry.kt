@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.edit
 import co.oto.music.constants.EnableMonochromeBackendKey
+import co.oto.music.backend.ServiceIntegrationBackend
 import co.oto.music.eq.mixer.ModuleProcessors
 import co.oto.music.lyrics.LyricsProviderRegistry
 import co.oto.music.lyrics.ModuleLyricsProvider
@@ -27,10 +28,13 @@ import co.oto.music.module.ModuleField
 import co.oto.music.module.ModuleFields
 import co.oto.music.module.ModuleHost
 import co.oto.music.module.ModuleStorage
+import co.oto.music.module.MultiLyricsModule
+import co.oto.music.module.ServiceIntegrationModule
 import co.oto.music.module.applemusic.AppleMusicModule
 import co.oto.music.module.bridge.BridgedModule
 import co.oto.music.module.jiosaavn.JioSaavnModule
 import co.oto.music.module.monochrome.MonochromeModule
+import co.oto.music.module.spotify.SpotifyModule
 import co.oto.music.modules.code.CodeModules
 import co.oto.music.modules.code.CodeSkinModule
 import co.oto.music.modules.local.LocalModule
@@ -288,6 +292,7 @@ class ModuleRegistry @Inject constructor(
                 pages = list.filter { it.active }.mapNotNull { entry -> entry.skin?.takeIf { it.takeovers.isNotEmpty() }?.let { LookValues(it, entry.values) } },
                 // any module that's on can bring sheets, not only a look
                 sheets = list.filter { it.active }.mapNotNull { entry -> entry.skin?.takeIf { it.sheets.isNotEmpty() }?.let { LookValues(it, entry.values) } },
+                theme = looks.firstOrNull { it.skin?.theme != null }?.let { entry -> entry.skin?.let { LookValues(it, entry.values) } },
             ),
             scope,
         )
@@ -296,6 +301,7 @@ class ModuleRegistry @Inject constructor(
             list.filter { it.active && it.adds(ModuleFeature.Lyrics) }.mapNotNull { (it.module as? LyricsModule)?.let(::ModuleLyricsProvider) },
         )
         ModuleMetadata.sources = list.filter { it.active && it.adds(ModuleFeature.Metadata) }.mapNotNull { it.module as? MetadataModule }
+        ServiceIntegrationBackend.setModules(list.mapNotNull { it.module as? ServiceIntegrationModule })
         ModuleMenu.publish(list.filter { it.active }.mapNotNull { (it.module as? SkinSource)?.skin })
         publishAudio(list)
     }
@@ -329,6 +335,7 @@ class ModuleRegistry @Inject constructor(
         if (entry.skin?.sheet != null) add("sheet")
         if (entry.skin?.appBackground != null) add("appBackground")
         if (entry.skin?.menuStyle != null) add("menuStyle")
+        if (entry.skin?.theme != null) add("theme")
     }
 
     // the first look above [entry] that takes something [entry] also brings, for its page to say so
@@ -632,7 +639,7 @@ class ModuleRegistry @Inject constructor(
     // ---- loading --------------------------------------------------------------------------------
 
     private fun load(): List<Pair<OtoModule, ModuleOrigin>> {
-        val builtIn = listOf<OtoModule>(AppleMusicModule(), MonochromeModule(), JioSaavnModule()).map { it to ModuleOrigin.BuiltIn }
+        val builtIn = listOf<OtoModule>(AppleMusicModule(), SpotifyModule(), MonochromeModule(), JioSaavnModule()).map { it to ModuleOrigin.BuiltIn }
         val apps = discover()
         val savedCode = savedCodeModules()
         CodeModules.tidy(context, savedCode.map { it.optString("folder") }.toSet())
@@ -760,7 +767,7 @@ class ModuleRegistry @Inject constructor(
     }
 
     companion object {
-        private val BuiltInIds = setOf(AppleMusicModule.Id, MonochromeModule.Id, JioSaavnModule.Id)
+        private val BuiltInIds = setOf(AppleMusicModule.Id, SpotifyModule.Id, MonochromeModule.Id, JioSaavnModule.Id)
         private const val Tag = "ModuleRegistry"
         private const val WebModulesKey = "web_modules"
         private const val LocalModulesKey = "local_modules"

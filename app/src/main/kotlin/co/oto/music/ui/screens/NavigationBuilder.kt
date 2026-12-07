@@ -116,7 +116,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.util.UUID
 
-private val CoverRoutes = listOf("album/", "local_playlist/", "online_playlist/", "auto_playlist/", "module_store/")
+private val CoverRoutes = listOf("album/", "local_playlist/", "online_playlist/", "auto_playlist/")
 
 private fun String?.opensFromCover(): Boolean = this != null && CoverRoutes.any { startsWith(it) }
 
@@ -424,8 +424,23 @@ fun NavGraphBuilder.navigationBuilder(
         co.oto.music.ui.screens.settings.NowPlayingSettingsScreen(navController = navController)
     }
 
+    composable(
+        route = co.oto.music.ui.screens.devices.SteeredSettingsRoute,
+        arguments = listOf(navArgument("section") { type = NavType.StringType }),
+    ) { entry ->
+        val section = entry.arguments?.getString("section").orEmpty()
+        co.oto.music.ui.screens.devices.SteeredSettingsCategoryScreen(
+            navController = navController,
+            sectionId = section,
+        )
+    }
+
     composable(co.oto.music.ui.screens.settings.integrations.IntegrationsRoute) {
         co.oto.music.ui.screens.settings.integrations.IntegrationsScreen(navController = navController)
+    }
+
+    composable(co.oto.music.ui.screens.settings.integrations.apple.AppleMusicIntegrationRoute) {
+        co.oto.music.ui.screens.settings.integrations.apple.AppleMusicIntegrationScreen(navController = navController)
     }
 
     composable(co.oto.music.ui.screens.settings.integrations.spotify.SpotifyRoute) {
@@ -569,29 +584,6 @@ fun NavGraphBuilder.navigationBuilder(
     composable(co.oto.music.ui.screens.settings.modules.ModulesRoute) {
         co.oto.music.ui.screens.settings.modules.ModulesScreen(navController = navController)
     }
-    // a module's card grows into its store page like a playlist's cover, and the store recedes behind it
-    coverSourceComposable(co.oto.music.ui.screens.settings.modules.ModuleBrowserRoute) {
-        co.oto.music.ui.screens.settings.modules.ModuleBrowserScreen(navController = navController)
-    }
-    composable(
-        route = co.oto.music.ui.screens.settings.modules.ModuleStoreRoutePattern,
-        arguments = listOf(navArgument("post") { type = NavType.StringType }),
-        enterTransition = { fadeIn(tween(300)) },
-        popExitTransition = {
-            scaleOut(animationSpec = tween(260), targetScale = 0.82f, transformOrigin = TransformOrigin(0.5f, 0.22f)) + fadeOut(tween(180))
-        },
-    ) { entry ->
-        // the store page borrows the browser's list, so opening a module never waits on the feed again
-        val browser = remember(entry) { navController.getBackStackEntry(co.oto.music.ui.screens.settings.modules.ModuleBrowserRoute) }
-        CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
-            co.oto.music.ui.screens.settings.modules.ModuleStoreScreen(
-                navController = navController,
-                post = entry.arguments?.getString("post").orEmpty(),
-                viewModel = hiltViewModel(browser),
-            )
-        }
-    }
-
     composable(
         route = co.oto.music.ui.screens.settings.modules.ModuleRoutePattern,
         arguments = listOf(navArgument("id") { type = NavType.StringType }),

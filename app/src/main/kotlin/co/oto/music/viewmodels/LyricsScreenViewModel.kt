@@ -37,19 +37,13 @@ constructor(
             val staleSyllableSplit = existing != null &&
                 existing.provider in SyllableFixedProviders &&
                 co.oto.music.lyrics.LyricsUtils.isSyllableSplit(existing.lyrics)
-            if (existing != null && !staleSyllableSplit) return@launch
+            if (existing != null && existing.stillStands() && !staleSyllableSplit) return@launch
 
             val lyricsWithProvider = lyricsHelper.getLyrics(mediaMetadata)
             // nothing was asked: not a "not found" to keep
             if (lyricsWithProvider.provider == co.oto.music.lyrics.LyricsHelper.NoConnectionProvider) return@launch
             database.query {
-                upsert(
-                    LyricsEntity(
-                        id = id,
-                        lyrics = lyricsWithProvider.lyrics,
-                        provider = lyricsWithProvider.provider,
-                    ),
-                )
+                upsert(LyricsEntity.fromLookup(id, lyricsWithProvider.lyrics, lyricsWithProvider.provider))
             }
         }
     }

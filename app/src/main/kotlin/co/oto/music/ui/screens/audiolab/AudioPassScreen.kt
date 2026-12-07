@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import co.oto.music.LocalPlayerConnection
 import co.oto.music.R
+import co.oto.music.constants.AudioPassEveryRateKey
 import co.oto.music.constants.AudioPassFixedVolumeKey
 import co.oto.music.constants.UsbDriverKey
 import co.oto.music.constants.AudioPassMode
@@ -68,8 +69,11 @@ import co.oto.music.playback.audio.UsbDacReader
 import co.oto.music.playback.audio.pass.AudioPass
 import co.oto.music.playback.audio.pass.PassBlocker
 import co.oto.music.playback.audio.pass.UsbDriver
+import co.oto.music.playback.audio.pass.usesAAudio
 import co.oto.music.ui.component.AppSwitch
 import co.oto.music.ui.component.LocalZoomOutOverlayState
+import co.oto.music.ui.player.info.FullVolume
+import co.oto.music.ui.player.rememberMusicVolume
 import co.oto.music.ui.theme.InterFontFamily
 import co.oto.music.utils.rememberEnumPreference
 import co.oto.music.utils.rememberPreference
@@ -175,7 +179,7 @@ fun AudioPassScreen(navController: NavController) {
             status = status.takeIf { mode.exclusive },
         )
 
-        LabCollapsible(passthrough && mode == AudioPassMode.DIRECT_USB) {
+        LabCollapsible(passthrough && (mode == AudioPassMode.DIRECT_USB || mode == AudioPassMode.NATIVE)) {
             Spacer(Modifier.height(12.dp))
             DirectUsbCard(
                 permitted = usbPermitted,
@@ -188,12 +192,14 @@ fun AudioPassScreen(navController: NavController) {
             Spacer(Modifier.height(12.dp))
             BlockersCard(
                 active = blockers,
-                lossyToo = mode == AudioPassMode.DIRECT_USB,
+                lossyToo = mode == AudioPassMode.DIRECT_USB || mode == AudioPassMode.NATIVE,
                 canRestore = canRestore,
                 onClear = { service?.clearPassBlockers() },
                 onRestore = { service?.restorePassBlockers() },
             )
         }
+        Spacer(Modifier.height(12.dp))
+        SignalPathCard(service)
     }
 }
 
@@ -468,15 +474,30 @@ private fun PassthroughCard(
 
 /** what the exclusive output is doing with the song playing now, in a sentence */
 @Composable
-internal fun statusLine(status: AudioPass.Status?): String? = when (status) {
-    null, AudioPass.Status.Off -> null
-    AudioPass.Status.Waiting -> stringResource(R.string.audiopass_now_waiting)
-    is AudioPass.Status.Fell -> stringResource(R.string.audiopass_now_fell, khz(status.sampleRate), status.sourceBits.toString())
-    is AudioPass.Status.Playing -> when {
-        !status.exact -> stringResource(R.string.audiopass_now_inexact, status.device)
-        status.lossless -> stringResource(R.string.audiopass_now_bitperfect, status.device, khz(status.sampleRate), status.bits.toString())
-        else -> stringResource(R.string.audiopass_now_untouched, status.device, khz(status.sampleRate), status.bits.toString())
+internal fun statusLine(status: AudioPass.Status?): String? {
+    val scaled = rememberAndroidScales(status)
+    return when (status) {
+        null, AudioPass.Status.Off -> null
+        AudioPass.Status.Waiting -> stringResource(R.string.audiopass_now_waiting)
+        is AudioPass.Status.Fell -> stringResource(R.string.audiopass_now_fell, khz(status.sampleRate), status.sourceBits.toString())
+        is AudioPass.Status.Playing -> when {
+            status.resampledFrom != null -> stringResource(
+                R.string.audiopass_now_converted, status.device, khz(status.resampledFrom), khz(status.sampleRate), status.bits.toString(),
+            )
+            scaled -> stringResource(R.string.audiopass_now_scaled, status.device, khz(status.sampleRate), status.bits.toString())
+            !status.exact -> stringResource(R.string.audiopass_now_inexact, status.device)
+            status.lossless -> stringResource(R.string.audiopass_now_bitperfect, status.device, khz(status.sampleRate), status.bits.toString())
+            else -> stringResource(R.string.audiopass_now_untouched, status.device, khz(status.sampleRate), status.bits.toString())
+        }
     }
+}
+
+/** true while an aaudio exclusive stream plays below full phone volume: android may scale its samples then, so it can't be called bit-perfect */
+@Composable
+internal fun rememberAndroidScales(status: AudioPass.Status?): Boolean {
+    val playing = status as? AudioPass.Status.Playing ?: return false
+    if (!playing.via.usesAAudio) return false
+    return rememberMusicVolume(listening = true).shown < FullVolume
 }
 
 // ---- direct usb --------------------------------------------------------------------------
@@ -526,8 +547,21 @@ private fun DirectUsbCard(
             checked = fixedVolume,
             onCheckedChange = onFixedVolume,
         )
+        EveryRateToggle()
         UsbDriverPicker()
     }
+}
+
+// for a dac whose advertised rates are shorter than what it truly plays, like a bridge that echoes any SET_CUR
+@Composable
+private fun EveryRateToggle() {
+    val (everyRate, onEveryRate) = rememberPreference(AudioPassEveryRateKey, defaultValue = false)
+    LabToggleRow(
+        title = stringResource(R.string.audiopass_every_rate),
+        subtitle = stringResource(R.string.audiopass_every_rate_desc),
+        checked = everyRate,
+        onCheckedChange = onEveryRate,
+    )
 }
 
 // mochy's own way to the dac, or libusb for one that clicks, stays silent or won't start with it
@@ -555,6 +589,7 @@ private fun UsbDriverPicker() {
 
 private val AudioPassMode.title: Int
     @StringRes get() = when (this) {
+        AudioPassMode.NATIVE -> R.string.audiopass_mode_native
         AudioPassMode.SONG_RATE -> R.string.audiopass_mode_song_rate
         AudioPassMode.BIT_PERFECT -> R.string.audiopass_mode_bit_perfect
         AudioPassMode.DIRECT_USB -> R.string.audiopass_mode_direct_usb
@@ -564,6 +599,7 @@ private val AudioPassMode.title: Int
 
 private val AudioPassMode.description: Int
     @StringRes get() = when (this) {
+        AudioPassMode.NATIVE -> R.string.audiopass_mode_native_desc
         AudioPassMode.SONG_RATE -> R.string.audiopass_mode_song_rate_desc
         AudioPassMode.BIT_PERFECT -> R.string.audiopass_mode_bit_perfect_desc
         AudioPassMode.DIRECT_USB -> R.string.audiopass_mode_direct_usb_desc

@@ -13,4 +13,6 @@ interface CloudBackupEntryPoint {
     fun cloudSignIn(): CloudSignIn
 
     fun cloudBackupManager(): CloudBackupManager
+
+    fun phoneLinkHost(): co.oto.music.link.phone.PhoneLinkHost
 }

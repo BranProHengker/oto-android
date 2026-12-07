@@ -157,6 +157,24 @@ val YtSyncHoldKey = booleanPreferencesKey("ytSyncHold")
 /** Whether the signed-in YouTube account has YouTube Music Premium (unlocks 256 kbps AAC/Opus streams). */
 val YtAccountIsPremiumKey = booleanPreferencesKey("ytAccountIsPremium")
 
+// External service integrations (built-in modules: Spotify, Apple Music, or any ServiceIntegrationModule)
+/** Active module id replacing Oto's Home feed, algorithm & Search ("" = default catalog, e.g. "spotify", "applemusic"). */
+val HomeSearchProviderKey = stringPreferencesKey("homeSearchProvider")
+/** Legacy toggle kept synced with HomeSearchProviderKey == "spotify". */
+val SpotifyClientModeKey = booleanPreferencesKey("spotifyClientMode")
+/** Preferred link format when copying a song link: "auto", "youtube", "spotify", or "applemusic". */
+val PreferredShareLinkSourceKey = stringPreferencesKey("preferredShareLinkSource")
+val SpotifyAutoSyncKey = booleanPreferencesKey("spotifyAutoSync")
+val SpotifySyncHistoryKey = booleanPreferencesKey("spotifySyncHistory")
+val SpotifySyncLikesKey = booleanPreferencesKey("spotifySyncLikes")
+val SpotifySyncPlaylistsKey = booleanPreferencesKey("spotifySyncPlaylists")
+val LastSpotifySyncKey = longPreferencesKey("lastSpotifySync")
+val AppleMusicAutoSyncKey = booleanPreferencesKey("appleMusicAutoSync")
+val AppleMusicSyncHistoryKey = booleanPreferencesKey("appleMusicSyncHistory")
+val AppleMusicSyncLikesKey = booleanPreferencesKey("appleMusicSyncLikes")
+val AppleMusicSyncPlaylistsKey = booleanPreferencesKey("appleMusicSyncPlaylists")
+val LastAppleMusicSyncKey = longPreferencesKey("lastAppleMusicSync")
+
 /** The profile ID card's "USR#" number and join date (epoch day), fixed when onboarding finishes. */
 val ProfileCardNumberKey = stringPreferencesKey("profileCardNumber")
 val ProfileJoinedEpochDayKey = longPreferencesKey("profileJoinedEpochDay")
@@ -216,11 +234,17 @@ val AudioPassModeKey = stringPreferencesKey("audioPassMode")
 val AudioPassFixedVolumeKey = booleanPreferencesKey("audioPassFixedVolume")
 // the direct usb driver's way to the dac: MOCHY (its own usbdevfs calls) or LIBUSB
 val UsbDriverKey = stringPreferencesKey("usbDriver")
+// sends the song's rate even to a clock that doesn't advertise it, for dacs that play it anyway
+val AudioPassEveryRateKey = booleanPreferencesKey("audioPassEveryRate")
 // what "turn these off" on dac's stuff switched off, as json, until "turn these back on" puts it back
 val AudioPassRestoreKey = stringPreferencesKey("audioPassRestore")
+// stream info shows a usb dac song's road as a chain with a bit-perfect check, instead of the plain stats cards
+val SignalPathKey = booleanPreferencesKey("signalPath")
 
 /** how the passthrough switch reaches the dac; minSdk is the android each one needs */
 enum class AudioPassMode(val minSdk: Int) {
+    // mochy's own chain: libflac decodes, the dac takes the song at its own rate the best way the phone has, mochy's filter only when it can't
+    NATIVE(24),
     SONG_RATE(34),
     BIT_PERFECT(34),
     DIRECT_USB(24),
@@ -936,7 +960,7 @@ val SwipeLyricsKey = booleanPreferencesKey("swipeLyrics")
 val CarLyricsKey = booleanPreferencesKey("carLyrics")
 // the line being sung as the song title in the media notification and on the lock screen; off by default since other apps reading what's playing see it too
 val NotificationLyricsKey = booleanPreferencesKey("notificationLyrics")
-// the line being sung as an android 16 live update, which hyperos 4 puts on its island; off by default
+// the line being sung on the phone's island: an android 16 live update, or the session's title on vivo's origin island; off by default
 val IslandLyricsKey = booleanPreferencesKey("islandLyrics")
 // the line being sung floating over other apps in a little pill, off until turned on and allowed to draw over them
 val FloatingLyricsKey = booleanPreferencesKey("floatingLyrics")
@@ -975,6 +999,25 @@ val OpenRouterBaseUrlKey = stringPreferencesKey("openRouterBaseUrl")
 val OpenRouterModelKey = stringPreferencesKey("openRouterModel")
 val TranslateModeKey = stringPreferencesKey("translateMode")
 val TranslateLanguageKey = stringPreferencesKey("translateLanguage")
+// the letters readings are written in: "latin" (romaji, pinyin) or "hangul" (how japanese and chinese sound, in korean letters)
+val LyricsReadingScriptKey = stringPreferencesKey("lyricsReadingScript")
+
+fun defaultReadingScript(): String = if (java.util.Locale.getDefault().language == "ko") "hangul" else "latin"
+
+// extra wishes added to the AI's translation prompt, like "casual speech" or "keep it singable"
+val TranslateInstructionsKey = stringPreferencesKey("translateInstructions")
+
+// the translation target before one is picked: the app's own language, it used to be english for everyone
+fun defaultTranslateLanguage(): String {
+    val locale = java.util.Locale.getDefault()
+    return when (locale.language) {
+        "zh" -> if (locale.country in setOf("TW", "HK", "MO") || locale.script == "Hant") "zh-TW" else "zh-CN"
+        "he" -> "iw"
+        "fil" -> "tl"
+        "" -> "en"
+        else -> locale.language
+    }
+}
 /** Language the lyrics are translated FROM; "auto" lets the translator detect it. */
 val TranslateSourceLanguageKey = stringPreferencesKey("translateSourceLanguage")
 // a video's own uploaded translation is used as the lyrics translation when it has one (settings > general)

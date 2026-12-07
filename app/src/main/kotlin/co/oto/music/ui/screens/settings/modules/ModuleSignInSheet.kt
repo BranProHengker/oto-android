@@ -9,12 +9,14 @@ import co.oto.music.R
 import co.oto.music.importer.account.AccountService
 import co.oto.music.module.AccountState
 import co.oto.music.module.OtoModule
-import co.oto.music.module.applemusic.AppleMusicModule
+import co.oto.music.module.ServiceHeaders
+import co.oto.music.module.ServiceIds
 import co.oto.music.modules.security.ModuleUrlGuard
 import co.oto.music.ui.component.PopupSheetState
 import co.oto.music.ui.screens.settings.importsync.CaptureWebContent
 import co.oto.music.ui.screens.settings.importsync.onSignInTick
 import co.oto.music.ui.screens.settings.importsync.showBrowserSignInSheet
+import co.oto.music.ui.screens.settings.importsync.spotifySignedInCookie
 import co.oto.music.ui.screens.setup.onboarding.ProviderSquircle
 import co.oto.music.viewmodels.ModulesViewModel
 
@@ -36,14 +38,17 @@ private fun isAllowedSignInUrl(url: String, builtIn: Boolean): Boolean {
 /** opens the module's sign-in; [onDone] hears how it went once the account is in, the sheet closes itself */
 fun PopupSheetState.showModuleSignInSheet(module: OtoModule, viewModel: ModulesViewModel, onDone: (AccountState) -> Unit) {
     val spec = module.signIn ?: return
-    val builtIn = module.info.id == AppleMusicModule.Id
+    val id = module.info.id
+    val builtIn = id == ServiceIds.APPLE_MUSIC || id == ServiceIds.SPOTIFY
     if (!isAllowedSignInUrl(spec.startUrl, builtIn) || spec.sessionOrigins.any { !isAllowedSignInUrl(it, builtIn) }) {
         onDone(AccountState.Expired("lol nice try"))
         return
     }
-    val id = module.info.id
-    // apple music is the import's apple music: same page, same scripts pressing sign in and reading musickit's tokens
-    val importService = if (id == AppleMusicModule.Id) AccountService.APPLE_MUSIC else null
+    val importService = when (id) {
+        ServiceIds.APPLE_MUSIC -> AccountService.APPLE_MUSIC
+        ServiceIds.SPOTIFY -> AccountService.SPOTIFY
+        else -> null
+    }
     showBrowserSignInSheet(
         title = { stringResource(R.string.module_sign_in_to, module.info.name) },
         icon = {
@@ -71,6 +76,11 @@ fun PopupSheetState.showModuleSignInSheet(module: OtoModule, viewModel: ModulesV
                     onApplePageProbe = { viewModel.onApplePageProbe(id, it, finish) },
                     onCookies = { viewModel.onAppleCookies(id, it, finish) },
                 )
+                if (id == ServiceIds.SPOTIFY) {
+                    spotifySignedInCookie()?.let { spDc ->
+                        viewModel.onSignInHeader(id, ServiceHeaders.SPOTIFY_COOKIE, spDc, "https://open.spotify.com/", finish)
+                    }
+                }
             },
             onExit = close,
             onUrlChange = onUrlChange,

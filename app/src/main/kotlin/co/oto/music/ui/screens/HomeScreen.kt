@@ -700,6 +700,7 @@ fun HomeScreen(
     val feedVideoKinds by viewModel.feedVideoKinds.collectAsState()
     val feedVideoRows by viewModel.feedVideoRows.collectAsState()
     val homeCategories by viewModel.homeCategories.collectAsState()
+    val activeHomeServiceName by viewModel.activeHomeServiceName.collectAsState()
 
     val speedDialItems by viewModel.speedDialItems.collectAsState()
     val pinnedItems by viewModel.pinnedItems.collectAsState()
@@ -1581,11 +1582,12 @@ fun HomeScreen(
                                         else -> category.title
                                     }
                                     HomeSectionTitle(
-                                        label = when (category.kind) {
+                                        label = category.label ?: when (category.kind) {
                                             HomeCategory.Kind.BecauseYouLike -> stringResource(R.string.home_because_you_like)
                                             HomeCategory.Kind.MoreLikeArtist -> stringResource(R.string.home_more_like)
                                             HomeCategory.Kind.YourGenre -> stringResource(R.string.home_because_you_listen_to)
                                             HomeCategory.Kind.NewGenre -> stringResource(R.string.home_try_something_new)
+                                            HomeCategory.Kind.SpotifyForYou -> stringResource(R.string.home_spotify_for_you)
                                             HomeCategory.Kind.NewFromArtists -> null
                                         },
                                         title = title,
@@ -1784,6 +1786,7 @@ fun HomeScreen(
             }
             }
 
+            if (!co.oto.music.ui.theme.LookTheme.hideTopBar) {
             Box(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -1857,7 +1860,7 @@ fun HomeScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_oto_mark),
                             contentDescription = "Oto",
-                            tint = Color.White,
+                            tint = co.oto.music.ui.theme.LookTheme.ink ?: Color.White,
                             modifier = Modifier
                                 .launchMarkTarget()
                                 .size(HomeMarkWidth, HomeMarkHeight)
@@ -1879,7 +1882,7 @@ fun HomeScreen(
                                 fontSize = 32.sp,
                                 letterSpacing = (-0.06).em,
                             ),
-                            color = Color.White,
+                            color = co.oto.music.ui.theme.LookTheme.ink ?: Color.White,
                             maxLines = 1,
                             modifier = Modifier.graphicsLayer {
                                 alpha = topBarProgress
@@ -1937,6 +1940,7 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
             }
         }
 

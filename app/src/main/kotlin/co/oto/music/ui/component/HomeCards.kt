@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +47,10 @@ import androidx.compose.ui.unit.sp
 import co.oto.music.LocalGridItemSize
 import co.oto.music.R
 import co.oto.music.constants.GridItemSize
+import co.oto.music.ui.theme.CircleShape
+import co.oto.music.ui.theme.LookTheme
+import co.oto.music.ui.theme.RoundedCornerShape
+import co.oto.music.ui.theme.lookFill
 import co.oto.music.ui.theme.globalTextStyle
 import co.oto.music.ui.theme.headingTextStyle
 import co.oto.music.ui.theme.subheadingTextStyle
@@ -545,7 +547,7 @@ fun HomeHopInCard(
         modifier = modifier
             .height(HopInCardHeight)
             .clip(shape)
-            .background(HopInCardBg)
+            .lookFill(LookTheme.cardFill(HopInCardBg), shape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,

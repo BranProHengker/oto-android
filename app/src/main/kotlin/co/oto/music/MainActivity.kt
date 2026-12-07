@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,9 +73,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import co.oto.music.ui.component.lookScreen
+import co.oto.music.ui.component.lookTransitionGlitch
 import co.oto.music.ui.utils.isWideLayout
 import co.oto.music.link.isTelevision
-import co.oto.music.ui.utils.stableStatusBars
 import co.oto.music.ui.utils.stableSystemBars
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.DisposableEffect
@@ -655,10 +657,13 @@ class MainActivity : ComponentActivity() {
             darkTheme = useDarkTheme,
             pureBlack = pureBlack,
         ) {
+            // a look theme's paper goes behind everything, and its screen shader over everything
+            val lookPaper = co.oto.music.modules.skin.ActiveSkin.theme?.color { background }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
+                    .lookScreen()
+                    .background(lookPaper ?: if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
             ) {
                 val glassState = remember { GlassState().also { rootGlassState = it } }
                 val hideAppChrome = remember { mutableStateOf(false) }
@@ -696,9 +701,12 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // a look theme holds the splash's black until it has loaded and plays its own startup if it has one, so oto's intro steps aside
+                val lookStartup = remember { introRequested && co.oto.music.ui.launch.LookStartup.armed(this@MainActivity) }
+
                 // the intro flies the splash mark into Home's logo, so it plays only when Home is first
                 val launchIntro = remember {
-                    val plays = introRequested && (tabOpenedFromShortcut ?: defaultOpenTab) == NavigationTab.HOME
+                    val plays = introRequested && !lookStartup && (tabOpenedFromShortcut ?: defaultOpenTab) == NavigationTab.HOME
                     introPlays = plays
                     if (introRequested && !plays) LaunchGate.skip()
                     // an anime icon's splash shows the icon itself, so the intro bounces out of it; every other launch starts from the bare mark
@@ -848,6 +856,17 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // the steered device's song brings the mini player up even with nothing of this phone's own loaded, and it goes again once steering stops
+                LaunchedEffect(playerConnection) {
+                    val connection = playerConnection ?: return@LaunchedEffect
+                    connection.steeredSongId.collect { song ->
+                        when {
+                            song != null -> if (playerBottomSheetState.isDismissed) playerBottomSheetState.collapseSoft()
+                            connection.player.currentMediaItem == null -> if (!playerBottomSheetState.isDismissed) playerBottomSheetState.dismiss()
+                        }
+                    }
+                }
+
                 DisposableEffect(playerConnection, playerBottomSheetState) {
                     val player = playerConnection?.player ?: return@DisposableEffect onDispose { }
                     val listener = object : Player.Listener {
@@ -944,7 +963,8 @@ class MainActivity : ComponentActivity() {
 
                 CompositionLocalProvider(
                     LocalDatabase provides database,
-                    LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
+                    LocalContentColor provides (co.oto.music.modules.skin.ActiveSkin.theme?.color { ink }
+                        ?: if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface)),
                     co.oto.music.ui.component.LocalPlayerBottomSheetState provides playerBottomSheetState,
 
                     LocalPlayerConnection provides playerConnection,
@@ -1012,7 +1032,7 @@ class MainActivity : ComponentActivity() {
                             snackbarHost = { SnackbarHost(snackbarHostState) },
                             topBar = {
                                 AnimatedVisibility(
-                                    visible = shouldShowTopBar,
+                                    visible = shouldShowTopBar && !co.oto.music.ui.theme.LookTheme.hideTopBar,
                                     enter = fadeIn(animationSpec = tween(durationMillis = 300)),
                                     exit = fadeOut(animationSpec = tween(durationMillis = 200))
                                 ) {
@@ -1089,9 +1109,9 @@ class MainActivity : ComponentActivity() {
 
                                 if (currentRoute != "wrapped" && currentRoute != "update") {
 
-                                    val detailAccent = LocalDetailAccentColor.current.value
+                                    val detailAccent = if (co.oto.music.ui.theme.LookTheme.noCoverTint) null else LocalDetailAccentColor.current.value
                                     val navScrimTint by androidx.compose.animation.animateColorAsState(
-                                        targetValue = detailAccent ?: Color.Black,
+                                        targetValue = detailAccent ?: co.oto.music.ui.theme.LookTheme.background ?: Color.Black,
                                         animationSpec = tween(500),
                                         label = "navScrimTint"
                                     )
@@ -1346,7 +1366,7 @@ class MainActivity : ComponentActivity() {
                                                     slideOutHorizontally { it / 8 } + fadeOut(tween(200))
                                             }
                                         },
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).lookTransitionGlitch(currentRoute)
                                     ) {
                                         navigationBuilder(
                                             navController = navController,
@@ -1365,15 +1385,23 @@ class MainActivity : ComponentActivity() {
                     }
                     }
 
-                    // "controlling living room tv" sits over the app at the top left, and steps aside while the player is open
+                    // the steered device's little pill rides just above the mini player, or the tabs with nothing playing, and steps aside while the player is open
                     val playerOpen by remember { derivedStateOf { playerBottomSheetState.progress > 0.2f } }
+                    val steerPillLift = androidx.compose.animation.core.animateDpAsState(
+                        targetValue = 8.dp + when {
+                            wideBar != null -> bottomInset + navRowHeight
+                            playerBottomSheetState.isDismissed -> bottomInset + navPadding
+                            else -> bottomInset + navPadding + MiniPlayerHeight
+                        },
+                        label = "steerPillLift",
+                    )
                     if (!playerOpen) {
                         Box(Modifier.fillMaxSize()) {
                             co.oto.music.ui.screens.devices.ControllingPill(
                                 Modifier
-                                    .align(Alignment.TopStart)
-                                    .windowInsetsPadding(WindowInsets.stableStatusBars)
-                                    .padding(start = 12.dp, top = 4.dp),
+                                    .align(Alignment.BottomStart)
+                                    .padding(start = miniPill.start)
+                                    .offset { androidx.compose.ui.unit.IntOffset(0, -steerPillLift.value.roundToPx()) },
                             )
                         }
                     }
@@ -1420,6 +1448,9 @@ class MainActivity : ComponentActivity() {
                         essentialsReady = playerConnection != null && themeSettled && !choosingProfile,
                         hold = choosingProfile,
                     )
+
+                    co.oto.music.ui.launch.KeepLookStartupArmed()
+                    co.oto.music.ui.launch.LookStartupOverlay(plays = lookStartup, hold = choosingProfile)
 
                     // over the intro's mark, which holds still until someone's picked and then flies as usual
                     if (choosingProfile) {

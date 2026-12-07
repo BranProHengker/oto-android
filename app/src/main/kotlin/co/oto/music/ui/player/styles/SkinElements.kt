@@ -52,7 +52,6 @@ import co.oto.music.constants.FloatingLyricsKey
 import co.oto.music.db.MusicDatabase
 import co.oto.music.db.entities.SpeedDialItem
 import co.oto.music.di.ModulesEntryPoint
-import co.oto.music.extensions.toggleRepeatMode
 import co.oto.music.modules.security.ModuleActionGuard
 import co.oto.music.modules.security.SafeAppSettings
 import co.oto.music.modules.skin.ActionTarget
@@ -399,8 +398,8 @@ private fun runControl(
         ButtonKind.Previous -> connection?.seekToPrevious()
         ButtonKind.Next -> connection?.seekToNext()
         ButtonKind.Like -> connection?.toggleLike()
-        ButtonKind.Shuffle -> connection?.let { it.player.shuffleModeEnabled = !it.player.shuffleModeEnabled }
-        ButtonKind.Repeat -> connection?.player?.toggleRepeatMode()
+        ButtonKind.Shuffle -> connection?.toggleShuffle()
+        ButtonKind.Repeat -> connection?.toggleRepeat()
         ButtonKind.Lyrics -> context.actions.onLyrics?.invoke()
         ButtonKind.Queue -> context.actions.onQueue?.invoke()
         ButtonKind.Forward -> {

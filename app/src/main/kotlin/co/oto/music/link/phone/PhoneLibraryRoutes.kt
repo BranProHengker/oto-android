@@ -4,13 +4,16 @@ package co.oto.music.link.phone
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.offline.Download
+import androidx.sqlite.db.SupportSQLiteDatabase
 import co.oto.music.db.InternalDatabase
 import co.oto.music.db.MusicDatabase
+import co.oto.music.importer.LocalArtwork
 import co.oto.music.importer.transfer.snapshotDatabase
 import co.oto.music.link.LinkRequest
 import co.oto.music.link.LinkResponse
@@ -101,15 +104,39 @@ internal class PhoneLibraryRoutes(
         }
     }
 
-    // plays, likes and library adds made on the tv, folded into this phone's library so they count here too
-    fun applyChanges(changes: JSONObject) {
+    // a song's cover for a computer showing this phone's own files: the picture saved when it was imported, else the one inside the file
+    fun cover(songId: String): LinkResponse {
+        val (thumbnail, localUri) = database.openHelper.readableDatabase
+            .query("SELECT thumbnailUrl, localUri FROM song WHERE id = ?", arrayOf<Any?>(songId))
+            .use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) to cursor.getString(1) else return LinkResponse.status(404) }
+        val saved = thumbnail?.let(Uri::parse)?.takeIf { it.scheme == "file" }?.lastPathSegment?.let { LocalArtwork.fileFor(context, it) }
+        val bytes = saved?.let { runCatching { it.readBytes() }.getOrNull() }
+            ?: localUri?.let { embeddedPicture(Uri.parse(it)) }
+            ?: return LinkResponse.status(404)
+        return LinkResponse.bytes(bytes, if (bytes.size > 4 && bytes[1] == 'P'.code.toByte()) "image/png" else "image/jpeg")
+    }
+
+    private fun embeddedPicture(uri: Uri): ByteArray? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(context, uri)
+            retriever.embeddedPicture
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    // plays, likes and library adds made on the tv or a computer, folded into this phone's library so they count here too
+    fun applyChanges(changes: JSONObject, fromDevice: String) {
         val db = database.openHelper.writableDatabase
         db.beginTransaction()
         try {
             // the songs the tv talks about, so a play of something new to this phone has a row to point at
             val rows = changes.optJSONObject("rows") ?: JSONObject()
             for (table in ParentTables) LinkRows.write(db, table, rows.optJSONArray(table), SQLiteDatabase.CONFLICT_IGNORE)
-            val plays = changes.optJSONArray("plays") ?: JSONArray()
+            val plays = unheard(db, changes.optJSONArray("plays") ?: JSONArray())
             LinkRows.write(db, "event", plays, SQLiteDatabase.CONFLICT_IGNORE, skip = setOf("id"))
             for (i in 0 until plays.length()) {
                 val play = plays.optJSONObject(i) ?: continue
@@ -120,12 +147,24 @@ internal class PhoneLibraryRoutes(
             changes.optJSONArray("unliked").forEachId { db.execSQL("UPDATE song SET liked = 0, likedDate = NULL WHERE id = ?", arrayOf<Any?>(it)) }
             changes.optJSONArray("added").forEachId { db.execSQL("UPDATE song SET inLibrary = ? WHERE id = ? AND inLibrary IS NULL", arrayOf<Any?>(now, it)) }
             changes.optJSONArray("removed").forEachId { db.execSQL("UPDATE song SET inLibrary = NULL WHERE id = ?", arrayOf<Any?>(it)) }
+            changes.optJSONArray("playlists")?.let { mirrorPlaylists(db, it, fromDevice) }
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
         }
         // written past room, so its screens are told by hand
         internalDatabase.invalidationTracker.refreshVersionsAsync()
+    }
+
+    // a computer's play can come over the wi-fi and through the cloud both, so one already here at the same moment isn't counted twice
+    private fun unheard(db: SupportSQLiteDatabase, plays: JSONArray): JSONArray {
+        val out = JSONArray()
+        for (i in 0 until plays.length()) {
+            val play = plays.optJSONObject(i) ?: continue
+            val known = db.query("SELECT 1 FROM event WHERE songId = ? AND timestamp = ? LIMIT 1", arrayOf<Any?>(play.optString("songId"), play.optLong("timestamp"))).use { it.moveToFirst() }
+            if (!known) out.put(play)
+        }
+        return out
     }
 
     // a short sum of what a tv shows from this library: likes, library songs, saved albums and artists, playlists and their order; plays leave it alone
@@ -178,6 +217,44 @@ internal class PhoneLibraryRoutes(
             }
         }
         descriptor?.close()
+    }
+
+    // a computer's own playlists, kept here under ids of its own so they follow its renames and deletes; it always sends the whole list
+    private fun mirrorPlaylists(db: SupportSQLiteDatabase, lists: JSONArray, fromDevice: String) {
+        val prefix = "pc:$fromDevice:"
+        val now = System.currentTimeMillis()
+        val keep = HashSet<String>()
+        for (i in 0 until lists.length()) {
+            val list = lists.optJSONObject(i) ?: continue
+            val source = list.optString("id").takeIf { it.isNotBlank() } ?: continue
+            val id = prefix + source
+            keep += id
+            val name = list.optString("name").ifBlank { "Playlist" }
+            val created = list.optLong("createdAt", now)
+            db.execSQL(
+                "INSERT OR IGNORE INTO playlist (id, name, createdAt, lastUpdateTime, isEditable, bookmarkedAt, isLocal) VALUES (?, ?, ?, ?, 1, ?, 1)",
+                arrayOf<Any?>(id, name, created, now, created),
+            )
+            db.execSQL("UPDATE playlist SET name = ?, lastUpdateTime = ? WHERE id = ?", arrayOf<Any?>(name, now, id))
+            db.execSQL("DELETE FROM playlist_song_map WHERE playlistId = ?", arrayOf<Any?>(id))
+            val songs = list.optJSONArray("songIds") ?: JSONArray()
+            for (j in 0 until songs.length()) {
+                val songId = songs.optString(j).takeIf { it.isNotBlank() } ?: continue
+                // only songs this phone has a row for, so the map never points at nothing
+                db.execSQL(
+                    "INSERT INTO playlist_song_map (playlistId, songId, position) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM song WHERE id = ?)",
+                    arrayOf<Any?>(id, songId, j, songId),
+                )
+            }
+        }
+        val gone = ArrayList<String>()
+        db.query("SELECT id FROM playlist WHERE id LIKE ?", arrayOf<Any?>("$prefix%")).use { rows ->
+            while (rows.moveToNext()) rows.getString(0).takeIf { it.startsWith(prefix) && it !in keep }?.let(gone::add)
+        }
+        for (id in gone) {
+            db.execSQL("DELETE FROM playlist_song_map WHERE playlistId = ?", arrayOf<Any?>(id))
+            db.execSQL("DELETE FROM playlist WHERE id = ?", arrayOf<Any?>(id))
+        }
     }
 
     private inline fun JSONArray?.forEachId(action: (String) -> Unit) {

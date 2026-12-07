@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import co.oto.music.R
 import co.oto.music.link.DeviceKind
+import co.oto.music.link.phone.ComputerFiles
 import co.oto.music.link.phone.PairedDevice
+import co.oto.music.ui.component.LocalZoomOutOverlayState
 import co.oto.music.ui.component.DefaultDialog
 import co.oto.music.ui.component.PopupSheetHandle
 import co.oto.music.ui.component.PopupSheetState
@@ -72,6 +74,8 @@ private fun ColumnScope.DeviceSheetContent(link: DevicesLink, deviceId: String, 
         return
     }
     val around = remember(live) { link.host.liveDevice(deviceId) }
+    val shared by ComputerFiles.songs.collectAsState()
+    val sheets = LocalZoomOutOverlayState.current
     var unlinking by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -140,7 +144,22 @@ private fun ColumnScope.DeviceSheetContent(link: DevicesLink, deviceId: String, 
             }
         }
         Spacer(Modifier.height(12.dp))
+        // a computer's shared songs play from it and save onto this phone
+        if (device.kind == DeviceKind.Desktop) {
+            val count = remember(shared) { shared.values.count { it.deviceId == device.id } }
+            Card {
+                ActionRow("${stringResource(R.string.computer_songs_title, device.name)} ($count)") { sheets.showComputerSongs(device.id, device.name) }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Card {
+            // the pill over the mini player opens this, so steering starts and stops here too
+            if (device.remoteControl) {
+                val steering = target?.id == device.id
+                ActionRow(stringResource(if (steering) R.string.remote_stop else R.string.devices_control), enabled = steering || around != null) {
+                    if (steering) link.remote.stop() else link.remote.start(device, handOver = true)
+                }
+            }
             if (device.kind.isTv && device.mirrorLibrary) {
                 ActionRow(stringResource(R.string.devices_sync_now), enabled = around != null) {
                     val tv = around ?: return@ActionRow

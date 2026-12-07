@@ -49,8 +49,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,21 +89,25 @@ import co.oto.music.ui.component.DefaultPlayerSeekBarSlider
 import co.oto.music.ui.component.LocalNavAnimatedContentScope
 import co.oto.music.ui.component.damageBoundary
 import co.oto.music.ui.component.reveal
+import co.oto.music.ui.theme.CircleShape
 import co.oto.music.ui.theme.InterFontFamily
 import kotlinx.coroutines.flow.first
 import co.oto.music.ui.component.RemoteFocus
+import co.oto.music.ui.theme.LookTheme
+import co.oto.music.ui.theme.RoundedCornerShape
+import co.oto.music.ui.theme.squarable
 
 object LabColors {
-    val Card = Color(0xFF1C1C1E)
-    val Stage = Color(0xFF0E0E10)
-    val StageLine = Color(0xFF2E2E32)
-    val Row = Color(0xFF26262A)
-    val RowSelected = Color(0xFF34343A)
-    val Chip = Color(0xFF232327)
-    val Primary = Color.White
-    val Secondary = Color(0xFF9A9AA0)
-    val Faint = Color(0xFF5C5C63)
-    val Ink = Color(0xFF8A8A92)
+    val Card: Color get() = LookTheme.cardFill(Color(0xFF1C1C1E))
+    val Stage: Color get() = LookTheme.background ?: Color(0xFF0E0E10)
+    val StageLine: Color get() = LookTheme.line ?: Color(0xFF2E2E32)
+    val Row: Color get() = LookTheme.cardFill(Color(0xFF26262A))
+    val RowSelected: Color get() = LookTheme.cardFill(Color(0xFF34343A))
+    val Chip: Color get() = LookTheme.cardFill(Color(0xFF232327))
+    val Primary: Color get() = LookTheme.ink ?: Color.White
+    val Secondary: Color get() = LookTheme.muted ?: Color(0xFF9A9AA0)
+    val Faint: Color get() = LookTheme.muted ?: Color(0xFF5C5C63)
+    val Ink: Color get() = LookTheme.muted ?: Color(0xFF8A8A92)
 
     /** the equalizer's node colours, soft enough to sit on oto's greys and apart enough to tell */
     val Nodes = listOf(
@@ -123,11 +125,14 @@ fun LabCard(
     padding: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val shape = RoundedCornerShape(26.dp)
+    val border = LookTheme.border
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(shape)
             .background(LabColors.Card)
+            .then(if (border != null) Modifier.border(border, shape) else Modifier)
             .padding(padding),
         content = content,
     )

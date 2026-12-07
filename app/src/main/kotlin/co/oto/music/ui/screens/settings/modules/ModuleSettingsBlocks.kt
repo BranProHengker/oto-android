@@ -50,7 +50,6 @@ import coil3.compose.AsyncImage
 import co.oto.music.R
 import co.oto.music.constants.FloatingLyricsKey
 import co.oto.music.floating.rememberFloatingLyricsSwitch
-import co.oto.music.modules.browser.ModuleFeed
 import co.oto.music.modules.security.SafeAppSettings
 import co.oto.music.modules.security.SafeModuleRoutes
 import co.oto.music.modules.skin.MediaListLayout
@@ -224,10 +223,9 @@ internal fun PageSettingsCategoriesBlock(block: PageBlock.SettingsCategories, pa
     val devices = rememberDevicesLink()
     val defs = remember(block.categories) {
         val base = if (block.categories.isEmpty()) {
-            SettingsCategoriesCatalog.filter { it.id != "module_store" || ModuleFeed.FeedUrl.isNotBlank() }
+            SettingsCategoriesCatalog
         } else {
             block.categories.mapNotNull(::findSettingsCategory).distinctBy { it.id }
-                .filter { it.id != "module_store" || ModuleFeed.FeedUrl.isNotBlank() }
         }
         // modules MUST always remain reachable so a broken look module can always be disabled
         val modules = SettingsCategoriesCatalog.first { it.id == "modules" }

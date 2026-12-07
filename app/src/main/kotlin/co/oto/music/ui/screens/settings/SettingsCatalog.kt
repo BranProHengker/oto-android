@@ -13,7 +13,6 @@ import co.oto.music.ui.screens.settings.importsync.YouTubeSyncRoute
 import co.oto.music.ui.screens.settings.integrations.IntegrationsRoute
 import co.oto.music.ui.screens.settings.integrations.discord.DiscordRoute
 import co.oto.music.ui.screens.settings.integrations.scrobbleServiceRoute
-import co.oto.music.ui.screens.settings.modules.ModuleBrowserRoute
 
 internal data class SettingsEntry(
     val title: String,
@@ -43,7 +42,6 @@ internal val SettingsCategoriesCatalog: List<SettingsCategoryDef> = listOf(
     SettingsCategoryDef("integrations", IntegrationsRoute, R.string.integrations, R.drawable.integration),
     SettingsCategoryDef("devices", DeviceIntegrationRoute, R.string.devices_title, R.drawable.cast_connected),
     SettingsCategoryDef("modules", "modules", R.string.settings_modules_category, R.drawable.library_add),
-    SettingsCategoryDef("module_store", ModuleBrowserRoute, R.string.settings_module_store, R.drawable.puzzle),
 )
 
 internal fun findSettingsCategory(raw: String): SettingsCategoryDef? {
@@ -58,7 +56,6 @@ internal fun findSettingsCategory(raw: String): SettingsCategoryDef? {
         "integrations" -> "integrations"
         "devices", "device_integration" -> "devices"
         "modules" -> "modules"
-        "store", "module_store", "module_browser" -> "module_store"
         else -> clean
     }
     return SettingsCategoriesCatalog.firstOrNull { it.id == mapped || it.route == clean }
@@ -194,7 +191,7 @@ internal val SettingsIndex = listOf(
     SettingsEntry("Tinted lyrics", "Now playing", NowPlayingSettingsRoute, "lyrics soft light blend tint colour color cover inactive grey gray lines"),
     SettingsEntry("Floating lyrics overlay bubble", "Now playing", NowPlayingSettingsRoute, "floating lyrics overlay bubble pill other apps draw over", R.string.settings_floating_lyrics),
     SettingsEntry("Lyrics in the notification", "Now playing", NowPlayingSettingsRoute, "lyrics notification lock screen title status bar media line sung", R.string.settings_notification_lyrics),
-    SettingsEntry("Lyrics on the island", "Now playing", NowPlayingSettingsRoute, "lyrics island hyperos xiaomi hyper island live update status bar chip line sung", R.string.settings_island_lyrics),
+    SettingsEntry("Lyrics on the island", "Now playing", NowPlayingSettingsRoute, "lyrics island hyperos xiaomi hyper super island live update status bar chip line sung vivo iqoo originos origin atomic", R.string.settings_island_lyrics),
     SettingsEntry("Always enable Youtube background", "Now playing", NowPlayingSettingsRoute, "youtube video background canvas"),
     SettingsEntry("Video quality", "Now playing", NowPlayingSettingsRoute, "video quality resolution 4k 2160p 1440p 1080p 720p 480p sharp", R.string.video_quality),
     SettingsEntry("Disable auto-playing YouTube video", "Now playing", NowPlayingSettingsRoute, "music video live autoplay cover"),
@@ -217,6 +214,7 @@ internal val SettingsIndex = listOf(
     SettingsEntry("USB DAC passthrough", "Audio Lab", "audio_pass", "bit perfect bitperfect passthrough sample rate dac usb resample"),
     SettingsEntry("Hi-res output", "Audio Lab", "audio_pass", "hi res 24 bit float precision lossless flac quality"),
     SettingsEntry("Hi-fi resampler", "Audio Lab", "audio_pass", "resample sample rate 44.1 48 khz sinc src quality filter"),
+    SettingsEntry("Signal path", "Audio Lab", "audio_pass", "signal path chain integrity score bit perfect bitperfect verify check dac usb exclusive clipping peak", R.string.signal_path_option),
     SettingsEntry("Reverb", "Audio Lab", "audio_fx", "room hall echo space fx effect"),
     SettingsEntry("Loudness", "Audio Lab", "audio_fx", "boost louder compressor limiter night mode fx"),
     SettingsEntry("Audio Normalization", "Audio Lab", "audio_fx", "even out songs loudness volume gain replaygain normalize"),
@@ -226,11 +224,14 @@ internal val SettingsIndex = listOf(
     SettingsEntry("Exponential volume", "Audio Lab", "audio_fx", "volume curve logarithmic limit"),
     SettingsEntry("Modules", "Modules", "modules", "apple music source module plugin extension stream subscription"),
     SettingsEntry("Apple Music", "Modules", "module/applemusic", "apple music itunes subscription stream aac"),
+    SettingsEntry("Spotify", "Modules", "module/spotify", "spotify widevine stream aac canvas playlists"),
     SettingsEntry("Monochrome", "Modules", "module/monochrome", "monochrome lossless flac hi-res tidal"),
-    SettingsEntry("Provider order", "Audio Lab", "audio_quality", "source order apple music monochrome youtube priority"),
-    SettingsEntry("YouTube Music", "Audio Lab", "audio_quality", "youtube turn off disable provider only monochrome apple music"),
+    SettingsEntry("Provider order", "Audio Lab", "audio_quality", "source order apple music spotify monochrome youtube priority"),
+    SettingsEntry("YouTube Music", "Audio Lab", "audio_quality", "youtube turn off disable provider only monochrome apple music spotify"),
 
     // Integrations
+    SettingsEntry("Apple Music Integration", "Integrations", co.oto.music.ui.screens.settings.integrations.apple.AppleMusicIntegrationRoute, "apple music sync playlists albums history links home search"),
+    SettingsEntry("Spotify Integration", "Integrations", co.oto.music.ui.screens.settings.integrations.spotify.SpotifyRoute, "spotify client mode canvas sync playlists albums history links home search"),
     SettingsEntry("Discord", "Integrations", DiscordRoute, "discord rich presence rpc status activity listening playing profile behaviour pause clear"),
     SettingsEntry("Last.fm", "Integrations", scrobbleServiceRoute(ScrobbleSite.LASTFM), "lastfm scrobble scrobbling history stats account sign in"),
     SettingsEntry("Libre.fm", "Integrations", scrobbleServiceRoute(ScrobbleSite.LIBREFM), "librefm scrobble scrobbling history stats account sign in"),

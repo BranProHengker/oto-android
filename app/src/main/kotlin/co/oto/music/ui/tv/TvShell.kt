@@ -67,6 +67,7 @@ import co.oto.music.constants.BlurQuality
 import co.oto.music.constants.BlurQualityKey
 import co.oto.music.db.MusicDatabase
 import co.oto.music.extensions.togglePlayPause
+import co.oto.music.link.isLowRamDevice
 import co.oto.music.link.tv.TvControl
 import co.oto.music.link.tv.TvProfile
 import co.oto.music.playback.DownloadUtil
@@ -242,10 +243,11 @@ internal fun TvShell(
         // a song sent from the phone opens the player, so the room sees what's on
         LaunchedEffect(Unit) { TvControl.openPlayer.collect { openPlayer() } }
 
-        // a closed player drops its pages after a while, a tv has little memory to spare
+        // a closed player drops its pages after a while, a tv has little memory to spare (and low-ram sticks drop it even sooner)
+        val unmountDelayMs = remember(activity) { if (activity.isLowRamDevice()) PlayerUnmountLowRamMs else PlayerUnmountMs }
         LaunchedEffect(sheet.isDismissed) {
             if (sheet.isDismissed && playerMounted) {
-                delay(PlayerUnmountMs)
+                delay(unmountDelayMs)
                 if (sheet.isDismissed) playerMounted = false
             }
         }
@@ -349,3 +351,4 @@ private fun CoroutineScope.launchOpen(open: () -> Unit) {
 }
 
 private const val PlayerUnmountMs = 30_000L
+private const val PlayerUnmountLowRamMs = 5_000L

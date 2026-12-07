@@ -1,5 +1,4 @@
-// The Apple Music source module. Built into Oto for now; written against :modules:api only, so
-// it can later be packaged as its own APK and loaded at runtime instead.
+// the apple music source module, built into oto for now and written against the modules api only so it can later be packaged as its own apk and loaded at runtime
 plugins {
     alias(libs.plugins.kotlin.serialization)
     id("kotlin")

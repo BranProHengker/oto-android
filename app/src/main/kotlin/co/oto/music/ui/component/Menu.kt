@@ -22,6 +22,7 @@ package co.oto.music.ui.component
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -83,14 +84,18 @@ internal fun MenuItemRow(
     title: @Composable () -> Unit,
 ) {
     val contentAlpha = if (enabled) 1f else 0.35f
+    val rowShape = RoundedCornerShape(16.dp)
+    val ink = co.oto.music.ui.theme.LookTheme.ink ?: Color.White
+    val rowBorder = co.oto.music.ui.theme.LookTheme.border
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(rowShape)
             .background(MenuRowSurface)
+            .then(if (rowBorder != null) Modifier.border(rowBorder, rowShape) else Modifier)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
@@ -108,7 +113,7 @@ internal fun MenuItemRow(
                 modifier = Modifier.size(SheetIconSize),
             ) {
                 CompositionLocalProvider(
-                    LocalContentColor provides Color.White.copy(alpha = contentAlpha),
+                    LocalContentColor provides ink.copy(alpha = contentAlpha),
                 ) {
                     icon()
                 }
@@ -121,7 +126,7 @@ internal fun MenuItemRow(
                 MaterialTheme.typography.bodyLarge.copy(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = contentAlpha),
+                    color = ink.copy(alpha = contentAlpha),
                 )
             ) {
                 title()

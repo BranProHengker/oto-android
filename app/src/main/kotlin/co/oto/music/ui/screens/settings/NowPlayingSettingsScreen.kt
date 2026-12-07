@@ -46,7 +46,7 @@ import co.oto.music.constants.VideoQualityKey
 import co.oto.music.constants.YouTubeCaptionTranslationKey
 import co.oto.music.constants.YtVideoBackgroundLyricsSyncKey
 import co.oto.music.floating.rememberFloatingLyricsSwitch
-import co.oto.music.playback.IslandLyricsSupported
+import co.oto.music.playback.islandLyricsSupported
 import co.oto.music.playback.rememberIslandLyricsSwitch
 import co.oto.music.ui.component.LocalZoomOutOverlayState
 import co.oto.music.ui.component.SettingsHighlight
@@ -195,7 +195,7 @@ private fun lyricsItems(): List<SettingsItem> {
             icon = painterResource(R.drawable.lyrics),
             checked = islandLyrics,
             onCheckedChange = onIslandLyricsChange,
-            visible = IslandLyricsSupported,
+            visible = islandLyricsSupported(LocalContext.current),
         ),
     )
 }

@@ -116,6 +116,12 @@ private val Licenses = listOf(
         subtitle = "by Jaakko Pasanen · headphone correction profiles",
         url = "https://github.com/jaakkopasanen/AutoEq/blob/master/LICENSE",
     ),
+    LicenseEntry(
+        tag = "BSD-3-Clause",
+        title = "libFLAC · BSD 3-Clause License",
+        subtitle = "by Josh Coalson & the Xiph.Org Foundation · Audio Pass native FLAC decoder",
+        url = "https://github.com/xiph/flac/blob/master/COPYING.Xiph",
+    ),
 )
 
 fun PopupSheetState.showAboutSheet(onOpenDevSpace: (Int) -> Unit = {}) {

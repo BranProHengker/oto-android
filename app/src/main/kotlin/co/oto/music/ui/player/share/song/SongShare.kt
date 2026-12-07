@@ -34,6 +34,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import co.oto.music.LocalDatabase
 import co.oto.music.LocalPlayerConnection
+import co.oto.music.backend.ServiceLinkResolver
 import co.oto.music.constants.ElementBlurKey
 import co.oto.music.constants.LyricsHighBloomKey
 import co.oto.music.constants.LyricsMotionStyle
@@ -131,6 +132,13 @@ private fun SongShareDialog(
             onDismiss()
         }
         LaunchedEffect(session) {
+            launch {
+                val resolved = ServiceLinkResolver.resolvePreferredSongLink(context, song)
+                if (resolved != null) {
+                    session.link = resolved
+                    session.linkProvider = ServiceLinkResolver.providerDisplayName(resolved)
+                }
+            }
             launch { loadShareArt(context, session) }
             launch { loadAnimatedCover(context, session) }
             launch { findMusicVideo(session) }

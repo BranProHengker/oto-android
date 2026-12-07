@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.luminance
+import co.oto.music.backend.ServiceLinkResolver
 import co.oto.music.constants.LyricsMotionStyle
 import co.oto.music.lyrics.LyricsEntry
 import co.oto.music.models.MediaMetadata
@@ -117,8 +118,9 @@ internal data class ShareLyricsLook(
 internal class SongShareSession(val song: MediaMetadata) {
     val share = ShareSong(song.title, song.artists.joinToString { it.name }, song.thumbnailUrl)
 
-    // youtube music by default; a song that only lives on this phone has no link to give
-    val link: String? = if (song.localUri != null || song.id.startsWith("LOCAL_")) null else "https://music.youtube.com/watch?v=${song.id}"
+    // starts with YouTube Music fallback and upgrades asynchronously to Spotify / Apple Music when preferred
+    var link by mutableStateOf<String?>(ServiceLinkResolver.youtubeFallback(song))
+    var linkProvider by mutableStateOf<String?>(null)
 
     val durationMs: Long = song.duration.coerceAtLeast(0) * 1000L
 

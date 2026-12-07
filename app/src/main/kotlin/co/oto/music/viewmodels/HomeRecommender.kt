@@ -46,6 +46,7 @@ data class HomeCategory(
     val thumbnailUrl: String? = null,
     // where the title's chevron goes: the artist, or the genre's page
     val endpoint: BrowseEndpoint? = null,
+    val label: String? = null,
 ) {
     enum class Kind {
         /** "Because you like <song>": songs that grow out of one you play a lot (Apple's and Spotify's song shelves) */
@@ -62,6 +63,9 @@ data class HomeCategory(
 
         /** this year's singles and albums from the artists you play most (Spotify's Release Radar idea) */
         NewFromArtists,
+
+        /** shelves powered by the active service integration module */
+        SpotifyForYou,
     }
 }
 
@@ -338,6 +342,7 @@ class HomeRecommender(
                 HomeCategory.Kind.YourGenre,
             ).map { ArrayDeque(parts[it].orEmpty()) }
             val ordered = buildList {
+                addAll(parts[HomeCategory.Kind.SpotifyForYou].orEmpty())
                 var first = true
                 while (rounds.any { it.isNotEmpty() }) {
                     rounds.forEach { queue -> queue.removeFirstOrNull()?.let(::add) }

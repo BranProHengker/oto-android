@@ -133,6 +133,14 @@ fun QueueScreen(
     showHeader: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    if (co.oto.music.ui.theme.LookTheme.treeQueue) {
+        TreeQueueScreen(
+            onClose = onClose,
+            contentBottomInset = contentBottomInset,
+            modifier = modifier,
+        )
+        return
+    }
     val playerConnection = LocalPlayerConnection.current ?: return
     // One value for list + current index + title, so the sections are never split against a
     // stale index.

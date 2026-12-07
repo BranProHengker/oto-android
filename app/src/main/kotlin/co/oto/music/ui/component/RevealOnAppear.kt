@@ -53,8 +53,8 @@ private const val BurstWindowMs = 120L
 private const val BurstStepMs = 60
 private const val BurstMaxSteps = 6
 
-/** colour of a loading bone, before the wave modulates it */
-val BoneColor = Color(0xFFD9D9D9).copy(alpha = 0.22f)
+/** colour of a loading bone, before the wave modulates it (no grey under a look theme) */
+val BoneColor: Color get() = co.oto.music.ui.theme.LookTheme.placeholderFill(Color(0xFFD9D9D9).copy(alpha = 0.22f))
 
 /**
  * which keys already played their reveal. kept with rememberSaveable so coming back to a screen

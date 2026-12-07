@@ -138,6 +138,7 @@ package co.oto.music.ui.screens
          }
      }
 
+     if (!co.oto.music.ui.theme.LookTheme.hideTopBar) {
      TopAppBar(
          title = { Text(title ?: "") },
          navigationIcon = {
@@ -152,4 +153,5 @@ package co.oto.music.ui.screens
              }
          }
      )
+     }
  }

@@ -66,7 +66,7 @@ import co.oto.music.ui.menu.SongMenu
 import co.oto.music.utils.listItemShape
 import co.oto.music.viewmodels.LocalFilter
 import co.oto.music.viewmodels.LocalSearchViewModel
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -91,9 +91,10 @@ fun LocalSearchScreen(
 
     val lazyListState = rememberLazyListState()
 
+    // only hide the keyboard when the user actually scrolls, not when search matches arrive and shift the list
     LaunchedEffect(Unit) {
-        snapshotFlow { lazyListState.firstVisibleItemScrollOffset }
-            .drop(1)
+        snapshotFlow { lazyListState.isScrollInProgress }
+            .filter { it }
             .collect {
                 keyboardController?.hide()
             }
