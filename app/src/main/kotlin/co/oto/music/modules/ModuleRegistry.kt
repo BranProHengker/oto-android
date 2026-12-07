@@ -28,7 +28,6 @@ import co.oto.music.module.ModuleField
 import co.oto.music.module.ModuleFields
 import co.oto.music.module.ModuleHost
 import co.oto.music.module.ModuleStorage
-import co.oto.music.module.MultiLyricsModule
 import co.oto.music.module.ServiceIntegrationModule
 import co.oto.music.module.applemusic.AppleMusicModule
 import co.oto.music.module.bridge.BridgedModule

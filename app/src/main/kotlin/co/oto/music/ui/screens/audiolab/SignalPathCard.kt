@@ -35,6 +35,7 @@ internal fun SignalPathCard(service: MusicService?) {
     LabCard(padding = 10.dp) {
         LabToggleRow(
             title = stringResource(R.string.signal_path_option),
+            subtitle = null,
             checked = on,
             onCheckedChange = onChange,
             highlightKey = "Signal path",

@@ -146,7 +146,7 @@ constructor(
                         val urls = result.items
                             .asSequence()
                             .flatMap { it.items.asSequence() }
-                            .mapNotNull(CatalogItem::thumbnail)
+                            .mapNotNull(YTItem::thumbnail)
                             .distinct()
                             .take(2)
                             .toList()

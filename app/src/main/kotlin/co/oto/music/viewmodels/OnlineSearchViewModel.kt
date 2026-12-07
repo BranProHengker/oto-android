@@ -24,6 +24,7 @@ import co.oto.music.module.IntegrationArtist
 import co.oto.music.module.IntegrationSearchResult
 import co.oto.music.module.IntegrationTrack
 import co.oto.music.module.ServiceIds
+import com.music.innertube.YouTube
 import com.music.innertube.pages.SearchSummaryPage
 import com.music.innertube.models.filterExplicit
 import com.music.innertube.models.filterVideoSongs
@@ -169,11 +170,11 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) {
             withContext(Dispatchers.Main) { serviceBusyTrackKey = key }
             try {
-                val matcher = TrackMatcher(ImportMatches.get(context), importSource) else null
+                val matcher = TrackMatcher(ImportMatches.get(context), importSource)
                 val songItem = try {
                     ServiceHomeProvider.toPlayableSongItem(track, serviceId, matcher)
                 } finally {
-                    matcher?.flush()
+                    matcher.flush()
                 }
                 withContext(Dispatchers.Main) {
                     if (!songItem.id.startsWith("svc:")) {
@@ -206,7 +207,7 @@ constructor(
                     limit = 16,
                 )
                 val candidates = (listOf(seed) + recs).distinctBy { it.id ?: "${it.title}|${it.artist}" }
-                val matcher = TrackMatcher(ImportMatches.get(context), importSource) else null
+                val matcher = TrackMatcher(ImportMatches.get(context), importSource)
                 val gate = Semaphore(4)
                 val items = try {
                     coroutineScope {
@@ -215,7 +216,7 @@ constructor(
                         }.awaitAll().distinctBy { it.id }
                     }
                 } finally {
-                    matcher?.flush()
+                    matcher.flush()
                 }
                 if (items.isNotEmpty()) {
                     withContext(Dispatchers.Main) {
@@ -249,7 +250,7 @@ constructor(
                     seedArtists = listOf(artist.id),
                     limit = 16,
                 )
-                val matcher = TrackMatcher(ImportMatches.get(context), importSource) else null
+                val matcher = TrackMatcher(ImportMatches.get(context), importSource)
                 val gate = Semaphore(4)
                 val items = try {
                     coroutineScope {

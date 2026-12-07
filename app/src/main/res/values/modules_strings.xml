@@ -6,6 +6,10 @@
     <string name="module_adds_look">Look</string>
     <string name="module_adds_audio">Audio effects</string>
     <string name="module_adds_metadata">Song info</string>
+    <string name="module_adds_catalog">Catalog</string>
+    <string name="module_adds_cover">Covers</string>
+    <string name="module_adds_canvas">Canvas</string>
+    <string name="module_adds_integration">Integration</string>
     <string name="modules_beta">BETA</string>
     <string name="module_status_signed_out">Not signed in</string>
     <string name="module_status_expired">Sign in again · %1$s</string>

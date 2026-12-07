@@ -924,13 +924,13 @@ class HomeViewModel @Inject constructor(
         val feed = ServiceHomeProvider.loadHomeFeed(context, database, hideExplicit) ?: return
         activeHomeServiceName.value = feed.serviceName
 
-        val filteredDaily = feed.dailyDiscover.filterNot { hideAi && (it.recommendation as? SongItem)?.isAiMusic() == true }
+        val filteredDaily = feed.dailyDiscover.filterNot { hideAi && (it.recommendation as? SongItem)?.looksAiGenerated() == true }
         if (filteredDaily.isNotEmpty()) {
             dailyDiscover.value = filteredDaily
         }
 
         val filteredCategories = feed.categories.mapNotNull { row ->
-            row.copy(items = row.items.filterNot { hideAi && (it as? SongItem)?.isAiMusic() == true }).takeIf { it.items.isNotEmpty() }
+            row.copy(items = row.items.filterNot { hideAi && (it as? SongItem)?.looksAiGenerated() == true }).takeIf { it.items.isNotEmpty() }
         }
         if (filteredCategories.isNotEmpty()) {
             filteredCategories.groupBy { it.kind }.forEach { (k, v) -> categoryParts[k] = v }
@@ -940,11 +940,11 @@ class HomeViewModel @Inject constructor(
         }
 
         val filteredSections = feed.homePage.sections.mapNotNull { section ->
-            val kept = section.items.filterNot { hideAi && (it as? SongItem)?.isAiMusic() == true }
+            val kept = section.items.filterNot { hideAi && (it as? SongItem)?.looksAiGenerated() == true }
             if (kept.isEmpty()) null else section.copy(items = kept)
         }
         homePage.value = feed.homePage.copy(sections = filteredSections)
-        allTimeHits.value = feed.allTimeHits.filterNot { hideAi && it.isAiMusic() }.takeIf { it.isNotEmpty() }
+        allTimeHits.value = feed.allTimeHits.filterNot { hideAi && it.looksAiGenerated() }.takeIf { it.isNotEmpty() }
         artistListItems.value = feed.artistGroups.takeIf { it.isNotEmpty() }
         allYtItems.value = filteredSections.flatMap { it.items } + filteredCategories.flatMap { it.items }
     }

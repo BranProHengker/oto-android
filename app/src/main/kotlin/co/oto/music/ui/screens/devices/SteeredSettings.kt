@@ -180,6 +180,7 @@ fun SteeredSettingsCategoryScreen(
             "switch" -> switchItem(
                 key = setting.key,
                 title = setting.title,
+                description = "",
                 icon = painterResource(settingIcon(setting.key)),
                 checked = setting.value == true,
                 onCheckedChange = { change(setting, it) },
@@ -190,8 +191,8 @@ fun SteeredSettingsCategoryScreen(
                 linkItem(
                     key = setting.key,
                     title = setting.title,
+                    description = currentLabel,
                     icon = painterResource(settingIcon(setting.key)),
-                    value = currentLabel.ifBlank { null },
                     onClick = { picking = setting },
                 )
             }

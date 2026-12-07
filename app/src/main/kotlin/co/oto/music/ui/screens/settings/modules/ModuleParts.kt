@@ -146,6 +146,10 @@ internal fun featureIcon(feature: ModuleFeature): Int = when (feature) {
     ModuleFeature.Look -> R.drawable.palette
     ModuleFeature.Metadata -> R.drawable.info
     ModuleFeature.AudioProcessor -> R.drawable.graphic_eq
+    ModuleFeature.Catalog -> R.drawable.search_outline
+    ModuleFeature.Cover -> R.drawable.image
+    ModuleFeature.Canvas -> R.drawable.slow_motion_video
+    ModuleFeature.Integration -> R.drawable.integration
 }
 
 internal fun featureLabel(feature: ModuleFeature): Int = when (feature) {
@@ -154,6 +158,10 @@ internal fun featureLabel(feature: ModuleFeature): Int = when (feature) {
     ModuleFeature.Look -> R.string.module_adds_look
     ModuleFeature.Metadata -> R.string.module_adds_metadata
     ModuleFeature.AudioProcessor -> R.string.module_adds_audio
+    ModuleFeature.Catalog -> R.string.module_adds_catalog
+    ModuleFeature.Cover -> R.string.module_adds_cover
+    ModuleFeature.Canvas -> R.string.module_adds_canvas
+    ModuleFeature.Integration -> R.string.module_adds_integration
 }
 
 /** "Songs · Lyrics", what a module adds in a few words */

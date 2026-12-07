@@ -372,7 +372,7 @@ object ServiceHomeProvider {
                     duration = track.durationMs?.let { (it / 1000L).toInt() } ?: -1,
                     thumbnailUrl = track.artworkUrl,
                 ),
-                unorderedArtists = listOf(ArtistEntity(id = "svc:$serviceId:ar:$idx", name = track.artist)),
+                artists = listOf(ArtistEntity(id = "svc:$serviceId:ar:$idx", name = track.artist)),
             )
         }.ifEmpty { localFallbackSeeds }
         if (seeds.isEmpty()) return emptyList()

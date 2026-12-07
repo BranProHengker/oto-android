@@ -976,7 +976,7 @@ private fun PlayerSheet(
                     seeVideo = next
                     if (remoteControl.target.value != null) remoteControl.setVideo(next)
                 }
-                co.oto.music.ui.player.studio.PlayerMenuAction.REPEAT -> playerConnection.player.toggleRepeatMode()
+                co.oto.music.ui.player.studio.PlayerMenuAction.REPEAT -> playerConnection.toggleRepeat()
                 co.oto.music.ui.player.studio.PlayerMenuAction.SHUFFLE ->
                     playerConnection.cycleShuffleMode()
                 co.oto.music.ui.player.studio.PlayerMenuAction.LYRICS -> transition.open(PlayerPage.LYRICS)

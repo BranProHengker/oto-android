@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import co.oto.music.ui.theme.LookTheme
 
 enum class SettingsGroupStyle {
 
