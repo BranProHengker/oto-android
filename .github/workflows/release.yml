@@ -66,26 +66,38 @@ jobs:
           fi
           cp app/build/outputs/apk/arm64Foss/release/*-release.apk release-apks/oto-${TAG}-arm64-v8a.apk
           cp app/build/outputs/apk/universalFoss/release/*-release.apk release-apks/oto-${TAG}-universal.apk
-          if [ -f fastlane/metadata/android/en-US/changelogs/default.txt ]; then
-            cp fastlane/metadata/android/en-US/changelogs/default.txt release-apks/release_notes.md
+          DEFAULT_CL="fastlane/metadata/android/en-US/changelogs/default.txt"
+          TAG_NO_V="${TAG#v}"
+          if [ -f "$DEFAULT_CL" ] && grep -qE "(${TAG}|${TAG_NO_V})" "$DEFAULT_CL"; then
+            cp "$DEFAULT_CL" release-apks/release_notes.md
+          else
+            PREV_TAG=$(git tag --sort=-v:refname | grep -Fxv "$TAG" | head -n 1 || true)
+            {
+              echo "### What's New in Oto $TAG:"
+              if [ -n "$PREV_TAG" ]; then
+                git log --no-merges --pretty=format:"- %s" "${PREV_TAG}..HEAD" | head -n 25
+              else
+                git log --no-merges --pretty=format:"- %s" -n 20
+              fi
+            } > release-apks/release_notes.md
           fi
-          cat << 'EOF' > release-apks/changelog.json
-          {
-            "description": "Oto Music release",
-            "changelog": [
-              {
-                "title": "Features & Improvements",
-                "items": [
-                  "Android TV Mode & Phone Link: sync library, stream local downloads, and control playback from your phone.",
-                  "Blend Skips & Crossfade: preloads upcoming/previous songs for seamless transitions.",
-                  "Per-Song Speed/Pitch & Storage Folder Picker: save tuning per track and pick any folder for downloads/cache.",
-                  "Playlist & Search Upgrades: search inside playlists/albums, auto-download new playlist tracks, Recent Searches, Studio Version for music videos.",
-                  "Preserved Oto Signature Features: Local .lrc File Picker, Smart 3-State Shuffle, and 100% ad-free / mascot-free Oto branding."
-                ]
-              }
-            ]
-          }
-          EOF
+          python3 -c '
+          import json, re, sys
+          tag, notes_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+          lines = open(notes_path, encoding="utf-8").read().splitlines()
+          items = []
+          for line in lines:
+              s = line.strip()
+              if s.startswith("- ") or s.startswith("* "):
+                  s = re.sub(r"\*\*(.+?)\*\*", r"\1", s[2:].strip())
+                  if s:
+                      items.append(s)
+          if not items:
+              items = [f"Oto Music {tag} release"]
+          data = {"description": f"Oto Music {tag} release", "changelog": [{"title": f"What\x27s New in Oto {tag}", "items": items}]}
+          with open(out_path, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2, ensure_ascii=False)
+          ' "$TAG" "release-apks/release_notes.md" "release-apks/changelog.json"
           ls -la release-apks/
 
       - name: Create GitHub Release

@@ -1371,7 +1371,8 @@ class MusicService :
         }.combine(audioLab.mixer.state) { lab, mixer -> lab.copy(mixer = mixer.enabled) }
         combine(dataStore.data, labSound, playerVolume, activePlaylistMixItEnabledFlow) { prefs, lab, volume, mixIt ->
             val blockers = passBlockersOf(prefs, lab, volume)
-            if (mixIt) blockers + co.oto.music.playback.audio.pass.PassBlocker.TRANSITIONS else blockers
+            // its own reason: the crossfade switch can't turn a playlist's mix it off, so naming it crossfade left people stuck
+            if (mixIt) blockers + co.oto.music.playback.audio.pass.PassBlocker.PLAYLIST_MIX_IT else blockers
         }
             .distinctUntilChanged()
             .collect(scope) { _passBlockers.value = it }
@@ -5306,6 +5307,8 @@ class MusicService :
         if (dataStore.get(StopPlaybackOnTaskRemovedKey, false)) {
             player.stop()
             stopSelf()
+        } else if (!player.isPlaying) {
+            floatingLyrics?.dismissFromTaskRemoval()
         }
         super.onTaskRemoved(rootIntent)
     }
@@ -5639,7 +5642,7 @@ class MusicService :
     // with "blend skips" on, the songs either side get their first seconds fetched ahead, so a skip either way starts at once
     private fun prefetchNeighbours() {
         prefetchJob?.cancel()
-        if (!skipBlend || player.mediaItemCount == 0 || !canFetchAhead()) return
+        if (!skipBlend || player.mediaItemCount == 0) return
         // data saver keeps it to the next one, the extra songs are only worth it on a connection that doesn't count
         val ahead = if (co.oto.music.utils.DataSaver.isActive(this)) 1 else blendAhead
         val upcoming = upcomingIndices(ahead)
@@ -5650,6 +5653,7 @@ class MusicService :
             .distinct()
         if (ids.isEmpty()) return
         prefetchJob = scope.launch(Dispatchers.IO) {
+            if (!canFetchAhead()) return@launch
             // the playing song's own start gets the network first
             delay(PrefetchDelayMs)
             for (id in ids) {

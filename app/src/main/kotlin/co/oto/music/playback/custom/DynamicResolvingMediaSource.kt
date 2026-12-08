@@ -168,9 +168,17 @@ class DynamicResolvingMediaSource(
         playbackHandler?.post {
             // released, or prepared again, while the stream was being looked up
             if (gen != generation) return@post
-            val source = factory.createMediaSource(item)
-            innerMediaSource = source
-            prepareChildSource(null, source)
+            // a drm that won't start throws from prepare on the player's own thread, which nothing above catches, so it fails the song like any other stream
+            try {
+                val source = factory.createMediaSource(item)
+                innerMediaSource = source
+                prepareChildSource(null, source)
+            } catch (e: Exception) {
+                Timber.e(e, "Couldn't prepare the stream for mediaId: ${item.mediaId}")
+                if (innerMediaSource != null) runCatching { releaseChildSource(null) }
+                innerMediaSource = null
+                fetchError = if (e is java.io.IOException) e else java.io.IOException(e)
+            }
         }
     }
 

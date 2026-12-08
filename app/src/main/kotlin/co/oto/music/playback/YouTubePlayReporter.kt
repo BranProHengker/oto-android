@@ -54,6 +54,7 @@ class YouTubePlayReporter(
         if (!isEnabled || metadata == null || metadata.localUri != null || YouTube.cookie.isNullOrBlank()) return
         val lengthMs = if (durationMs > 0) durationMs else metadata.duration * 1000L
         listen = Listen(metadata.id, lengthMs, trackingFor(metadata.id))
+        activeVideoId = metadata.id
         resume()
     }
 
@@ -80,6 +81,7 @@ class YouTubePlayReporter(
     fun onSongStop() {
         val listen = listen ?: return
         this.listen = null
+        activeVideoId = null
         listen.timer?.cancel()
         endStretch(listen, positionMs())
         // a song skipped before it counted sends nothing at all
@@ -89,6 +91,7 @@ class YouTubePlayReporter(
     private fun drop() {
         val listen = listen ?: return
         this.listen = null
+        activeVideoId = null
         listen.timer?.cancel()
         listen.tracking.cancel()
     }
@@ -183,6 +186,11 @@ class YouTubePlayReporter(
 
         // songs this phone told youtube about, and when, so the history pull doesn't copy them back at full length
         private val sentPlays = ConcurrentHashMap<String, Long>()
+
+        @Volatile
+        private var activeVideoId: String? = null
+
+        fun isActivelyReporting(videoId: String): Boolean = activeVideoId == videoId
 
         fun sentPlayAt(videoId: String): Long? = sentPlays[videoId]
 

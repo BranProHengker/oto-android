@@ -438,11 +438,11 @@ fun BottomSheet(
                             // to tell apart from a button's.
                             awaitEachGesture {
                                 val down = awaitFirstDown()
-                                if (!state.isCollapsed) return@awaitEachGesture
+                                if (state.isExpandedOrExpanding || state.isDismissed || state.progress > 0.35f) return@awaitEachGesture
                                 down.consume()
                                 val up = waitForUpOrCancellation() ?: return@awaitEachGesture
                                 up.consume()
-                                if (state.isCollapsed) coroutineScope.launch { state.expandSoft() }
+                                if (!state.isExpandedOrExpanding && !state.isDismissed) coroutineScope.launch { state.expandSoft() }
                             }
                         }
                         // Where the sheet's own coordinates are, so a drag's start can be handed
@@ -558,7 +558,7 @@ fun BottomSheet(
                                     holding = false
                                     // by how open it looks: a sheet showing open whose anchor says
                                     // otherwise (a cut-short animation) still swipes closed (#109)
-                                    startedOpen = state.isExpanded || state.progress > 0.9f
+                                    startedOpen = state.isExpanded || state.progress > 0.9f || state.isExpandedOrExpanding
                                     val coordinates = sheetCoordinates[0]
                                     swipeStart = if (coordinates != null && coordinates.isAttached) {
                                         coordinates.localToRoot(start)
@@ -602,7 +602,7 @@ fun BottomSheet(
                                         val resistance = 1f - (kotlin.math.abs(state.horizontalOffset) / (size.width / 2f)).coerceIn(0f, 0.8f)
                                         state.horizontalOffset += dragAmount.x * resistance
                                     } else {
-                                        if ((dragAmount.y < -2f || pulledUp) && state.isCollapsed) {
+                                        if ((dragAmount.y < -2f || pulledUp) && !state.isExpandedOrExpanding && !state.isDismissed && state.progress < 0.5f) {
                                             if (currentSwipeUpFollows) {
                                                 // the player rides the finger up out of the mini player, as slow or as fast as it goes
                                                 acted = true

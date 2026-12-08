@@ -192,8 +192,9 @@ class ServiceSyncEngine @Inject constructor(
         val now = System.currentTimeMillis()
         val artistStr = song.artists.joinToString(", ") { it.name }
         SupportedServices.forEach { serviceId ->
-            if (!ServiceIntegrationBackend.isSignedIn(serviceId)) return@forEach
             scope.launch {
+                // keep account state checks off the caller thread on song end
+                if (!ServiceIntegrationBackend.isSignedIn(serviceId)) return@launch
                 val track = IntegrationTrack(
                     id = null,
                     title = song.title,

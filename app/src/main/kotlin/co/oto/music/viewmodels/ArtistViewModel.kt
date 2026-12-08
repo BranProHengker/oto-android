@@ -191,7 +191,17 @@ class ArtistViewModel @Inject constructor(
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
             val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
-            YouTube.artist(artistId)
+            // an artist saved without an online id (youtube uploads, local files) only has a made-up "LA..." id no source knows, so find the real one by name
+            val onlineId = if (ArtistEntity.isGeneratedId(artistId)) {
+                val name = database.artist(artistId).first()?.artist?.name
+                name?.let { YouTube.search(it, YouTube.SearchFilter.FILTER_ARTIST).getOrNull() }
+                    ?.items?.filterIsInstance<com.music.innertube.models.ArtistItem>()?.firstOrNull()?.id
+            } else artistId
+            if (onlineId == null) {
+                if (_page.value == null) _loadFailed.value = true
+                return@launch
+            }
+            YouTube.artist(onlineId)
                 .onSuccess { page ->
                     val filteredSections = page.sections
                         .map { section ->
