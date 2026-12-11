@@ -69,7 +69,8 @@ constructor(
             YouTube
                 .album(albumId)
                 .onSuccess {
-                    loadFailed.value = false
+                    // an answer with no songs and none saved leaves nothing to show, the page would wait on it forever
+                    loadFailed.value = it.songs.isEmpty() && database.albumWithSongs(albumId).first()?.songs.isNullOrEmpty()
                     playlistId.value = it.album.playlistId
                     if (moreByArtist.value.isEmpty()) {
                         it.album.artists?.firstOrNull()?.id?.let(::loadMoreByArtist)

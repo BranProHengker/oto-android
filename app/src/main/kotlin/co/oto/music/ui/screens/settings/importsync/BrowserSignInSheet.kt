@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import co.oto.music.LocalSyncUtils
 import co.oto.music.R
 import co.oto.music.importer.account.AccountService
 import co.oto.music.ui.component.PopupSheetHandle
@@ -55,11 +56,13 @@ fun PopupSheetState.showYouTubeSignInSheet(onClosed: () -> Unit = {}): PopupShee
         onClosed = onClosed,
     ) { onUrlChange, close, modifier ->
         val context = LocalContext.current
+        val syncUtils = LocalSyncUtils.current
         YouTubeLoginWebContent(
             onSignedIn = { info ->
                 val said = info?.name?.let { context.getString(R.string.yt_login_signed_in_as, it) }
                     ?: context.getString(R.string.yt_login_signed_in_general)
                 Toast.makeText(context, said, Toast.LENGTH_SHORT).show()
+                syncUtils.performFullSync()
                 close()
             },
             onExit = close,

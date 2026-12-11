@@ -11,10 +11,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -52,6 +54,7 @@ class YouTubePlayReporter(
         onSongStop()
         // local files have nothing on youtube to count against, and reporting requires a signed-in account
         if (!isEnabled || metadata == null || metadata.localUri != null || YouTube.cookie.isNullOrBlank()) return
+        if (!YOUTUBE_VIDEO_ID_REGEX.matches(metadata.id)) return
         val lengthMs = if (durationMs > 0) durationMs else metadata.duration * 1000L
         listen = Listen(metadata.id, lengthMs, trackingFor(metadata.id))
         activeVideoId = metadata.id
@@ -132,22 +135,30 @@ class YouTubePlayReporter(
     // the first report sends the play, every report sends the stretches heard since the one before
     private fun report(listen: Listen, final: Boolean) {
         val sendsPlay = !listen.counted
+        val sendsAtr = !listen.atrSent && listen.heardMs >= ATR_AFTER_MS
         listen.counted = true
+        if (sendsAtr) listen.atrSent = true
         if (sendsPlay) sentPlays[listen.videoId] = System.currentTimeMillis()
         listen.reportedAtHeardMs = listen.heardMs
         val watchtime = listen.unsent.takeIf { it.isNotEmpty() }?.let { watchtimeParams(listen, it, final) }
         listen.unsent.clear()
         val previous = listen.sending
         listen.sending = network.launch {
-            previous?.join()
-            val tracking = listen.tracking.await() ?: return@launch
-            val playUrl = tracking.videostatsPlaybackUrl?.baseUrl
-            if (sendsPlay && playUrl != null) {
-                YouTube.registerPlayback(playbackTracking = playUrl, cpn = listen.cpn).onFailure(::reportException)
-            }
-            val watchtimeUrl = tracking.videostatsWatchtimeUrl?.baseUrl
-            if (watchtime != null && watchtimeUrl != null) {
-                YouTube.reportWatchtime(watchtimeUrl, listen.cpn, watchtime).onFailure(::reportException)
+            withContext(if (final) NonCancellable else Dispatchers.IO) {
+                previous?.join()
+                val tracking = listen.tracking.await() ?: return@withContext
+                val playUrl = tracking.videostatsPlaybackUrl?.baseUrl
+                if (sendsPlay && playUrl != null) {
+                    YouTube.registerPlayback(playbackTracking = playUrl, cpn = listen.cpn).onFailure(::reportException)
+                }
+                val atrUrl = tracking.atrUrl?.baseUrl
+                if (sendsAtr && !atrUrl.isNullOrBlank()) {
+                    YouTube.registerPlayback(playbackTracking = atrUrl, cpn = listen.cpn).onFailure(::reportException)
+                }
+                val watchtimeUrl = tracking.videostatsWatchtimeUrl?.baseUrl
+                if (watchtime != null && watchtimeUrl != null) {
+                    YouTube.reportWatchtime(watchtimeUrl, listen.cpn, watchtime).onFailure(::reportException)
+                }
             }
         }
     }
@@ -183,6 +194,8 @@ class YouTubePlayReporter(
 
     companion object {
         const val DEFAULT_COUNT_AFTER_MS = 30_000L
+        private const val ATR_AFTER_MS = 10_000L
+        private val YOUTUBE_VIDEO_ID_REGEX = Regex("^[a-zA-Z0-9_-]{11}$")
 
         // songs this phone told youtube about, and when, so the history pull doesn't copy them back at full length
         private val sentPlays = ConcurrentHashMap<String, Long>()
@@ -222,6 +235,7 @@ private class Listen(val videoId: String, val lengthMs: Long, val tracking: Defe
 
     // the play went out, from here on only watch time follows
     var counted = false
+    var atrSent = false
     var reportedAtHeardMs = 0L
     var timer: Job? = null
 

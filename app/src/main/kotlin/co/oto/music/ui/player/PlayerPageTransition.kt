@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -48,13 +49,13 @@ internal enum class PlayerPage { NONE, LYRICS, QUEUE }
  * Opening from the player: a little give at the end, so the page lands rather than stops. A fling
  * carries its speed into it (see [PlayerPageTransition.release]).
  */
-private val OpenSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 230f, visibilityThreshold = 0.0005f)
+private val OpenSpring = spring<Float>(dampingRatio = 0.84f, stiffness = 290f, visibilityThreshold = 0.0005f)
 
-/** Closing back into the card: no bounce - it settles into its slot. */
-private val CloseSpring = spring<Float>(dampingRatio = 1f, stiffness = 280f, visibilityThreshold = 0.0005f)
+/** Closing back into the card: critically-damped iOS settle into its slot. */
+private val CloseSpring = spring<Float>(dampingRatio = 0.96f, stiffness = 340f, visibilityThreshold = 0.0005f)
 
-/** Switching straight from one page to the other, under a header that stays put. */
-private val SwitchTween = tween<Float>(durationMillis = 420, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f))
+/** Switching straight from one page to the other, under a header that stays put: interruptible spring. */
+private val SwitchSpring = co.oto.music.ui.utils.OtoMotion.Morph
 
 /** A fling faster than this (progress per second) decides the direction on its own. */
 private const val FlingDecides = 1.4f
@@ -196,8 +197,8 @@ internal class PlayerPageTransition(private val scope: CoroutineScope) {
                 }
                 coroutineScope {
                     launch { header.animateTo(1f, OpenSpring) }
-                    launch { animatableOf(target).animateTo(1f, SwitchTween) }
-                    launch { animatableOf(other(target)).animateTo(0f, SwitchTween) }
+                    launch { animatableOf(target).animateTo(1f, SwitchSpring) }
+                    launch { animatableOf(other(target)).animateTo(0f, SwitchSpring) }
                 }
                 // Settled: tie the page to the header again, so closing it shrinks it into the card.
                 animatableOf(target).snapTo(1f)
@@ -247,7 +248,7 @@ internal class PlayerPageTransition(private val scope: CoroutineScope) {
             val fading = animatableOf(other(linked))
             coroutineScope {
                 launch { header.animateTo(0f, CloseSpring) }
-                launch { fading.animateTo(0f, SwitchTween) }
+                launch { fading.animateTo(0f, SwitchSpring) }
             }
         }
     }
@@ -305,7 +306,7 @@ internal class PlayerPageTransition(private val scope: CoroutineScope) {
         val value = dragValue
         // A snap still queued when the finger lifts would cancel the release spring and leave the
         // page stuck where the finger was - so it only lands while the drag is still on.
-        scope.launch { if (dragging) header.snapTo(value) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { if (dragging) header.snapTo(value) }
     }
 
     /**

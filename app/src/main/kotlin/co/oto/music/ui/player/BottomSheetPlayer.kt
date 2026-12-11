@@ -694,7 +694,7 @@ private fun PlayerSheet(
         targetValue = if (
             (lyricsImmersive && showLyrics) || (queueImmersive && showQueue)
         ) 1f else 0f,
-        animationSpec = tween(durationMillis = 420, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)),
+        animationSpec = co.oto.music.ui.utils.OtoMotion.Morph,
         label = "lyricsControlsHide",
     )
 
@@ -807,6 +807,7 @@ private fun PlayerSheet(
         val swipe = remember(transition, deck, morph, screenHeightPx, density) {
             val commitPx = with(density) { PageSwipeCommit.toPx() }
             val flingPx = with(density) { PageSwipeFling.toPx() }
+            val bottomBarGuardPx = with(density) { 12.dp.toPx() }
             object : ExpandedSwipe {
                 // Summed per gesture: one move is too small to tell a vertical swipe from a
                 // horizontal one, and the start tells a new gesture from the one being summed.
@@ -898,6 +899,8 @@ private fun PlayerSheet(
                 }
 
                 override fun canCollapseFrom(start: Offset): Boolean {
+                    // Never collapse the player from a touch starting on the bottom lyrics/queue pill or bottom card deck
+                    if (rects.bottomBar?.inflate(bottomBarGuardPx)?.contains(start) == true) return false
                     if (!owned()) return true
                     val pageOpen = transition.page != PlayerPage.NONE
                     // down to the cover's top when there's room above it (with a page open the
@@ -1280,6 +1283,7 @@ private fun PlayerSheet(
                                 onAction = onMenuAction,
                                 pages = transition,
                                 modifier = barModifier
+                                    .onGloballyPositioned { if (state.isExpanded) rects.bottomBar = it.boundsInRoot() }
                                     .studioAnchor(studioAnchors) { it.volumeBar }
                                     .studioBarLayer(studioParts) { it.volumeBar }
                                     .studioPiece(studioPieces, co.oto.music.ui.player.studio.StudioPieces.VOLUME_BAR),
@@ -1295,6 +1299,7 @@ private fun PlayerSheet(
                                 look = cardLook,
                                 modifier = barModifier
                                     .padding(horizontal = 18.dp)
+                                    .onGloballyPositioned { if (state.isExpanded) rects.bottomBar = it.boundsInRoot() }
                                     .studioAnchor(studioAnchors) { it.card }
                                     .studioBarLayer(studioParts) { it.card }
                                     .studioPiece(studioPieces, co.oto.music.ui.player.studio.StudioPieces.CARD_STACK),
@@ -2225,10 +2230,11 @@ private fun Modifier.blurBleedRoom(room: androidx.compose.ui.unit.Dp): Modifier 
     }
 
 
-// where the cover and the controls sit on screen (root px), for the swipe handler
+// where the cover, controls, and bottom pill/deck sit on screen (root px), for the swipe handler
 private class PlayerRects {
     var cover: androidx.compose.ui.geometry.Rect? = null
     var controls: androidx.compose.ui.geometry.Rect? = null
+    var bottomBar: androidx.compose.ui.geometry.Rect? = null
 }
 
 // runs the block each time the sheet starts heading down, read here so the flip doesn't recompose the player
@@ -2296,16 +2302,19 @@ private fun ExpandMenuOverlay(
             val bgJob = launch {
                 bgAlpha.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                    animationSpec = co.oto.music.ui.utils.OtoMotion.NavFade,
                 )
             }
             val itemsJob = launch {
                 val exitJobs = itemProgress.mapIndexed { index, anim ->
                     launch {
-                        kotlinx.coroutines.delay(index * 25L)
+                        kotlinx.coroutines.delay(index * 20L)
                         anim.animateTo(
                             targetValue = 0f,
-                            animationSpec = tween(durationMillis = 180, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                            animationSpec = androidx.compose.animation.core.spring(
+                                dampingRatio = 0.90f,
+                                stiffness = 420f,
+                            ),
                         )
                     }
                 }
@@ -2324,7 +2333,7 @@ private fun ExpandMenuOverlay(
             val bottomPx = (screenHeightPx - chevronRect.bottom).coerceAtLeast(0f)
             with(density) { bottomPx.toDp() }
         } else {
-            (screenHeight * 0.19f) + 93.dp - controlsDrawShift
+            ((screenHeight * 0.19f) + 93.dp - controlsDrawShift).coerceAtLeast(0.dp)
         }
 
         val menuBottomDp = if (chevronRect != null) {
@@ -2338,7 +2347,7 @@ private fun ExpandMenuOverlay(
         // A chevron on the screen's left (the Turntable's) opens the menu the other way round:
         // the buttons up from it on its own line, their names to their right.
         val fromLeft = chevronRect != null && chevronRect.center.x < with(density) { screenWidth.toPx() } / 2f
-        val chevronStartDp = with(density) { (chevronRect?.left ?: 0f).toDp() }
+        val chevronStartDp = with(density) { (chevronRect?.left ?: 0f).coerceAtLeast(0f).toDp() }
         val chevronSizeDp = with(density) { (chevronRect?.width ?: 0f).toDp() }.coerceAtLeast(34.dp)
 
         // Right edge of the chevron actually tapped, not an assumed padding - the lyrics-page

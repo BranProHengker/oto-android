@@ -69,10 +69,10 @@ class YouTubeSyncManager @Inject constructor(
     fun syncNow() = launchTask("Syncing with YouTube…") {
         requireSignedIn()
         context.dataStore.edit { it[YtSyncHoldKey] = false }
-        syncUtils.performFullSyncSuspend(manual = true)
+        syncUtils.performFullSyncSuspend(manual = true, includeHistory = false)
         if (context.dataStore.get(YtPullHistoryKey, true)) {
             setLabel("Copying YouTube history…")
-            val copied = syncUtils.pullYouTubeHistory(SyncUtils.HISTORY_PAGES_FULL)
+            val copied = syncUtils.pullYouTubeHistory(SyncUtils.HISTORY_PAGES_FULL, manual = true)
             "Synced. $copied ${if (copied == 1) "play" else "plays"} copied from YouTube history."
         } else {
             "Synced your likes, library and playlists."
@@ -117,7 +117,7 @@ class YouTubeSyncManager @Inject constructor(
         val failed = mutableListOf<String>()
         locals.forEachIndexed { index, playlist ->
             setLabel("Creating \"${playlist.playlist.name}\" (${index + 1}/${locals.size})")
-            if (YouTubePlaylistMirror.mirror(database, playlist.playlist.id, playlist.playlist.name)) created++
+            if (YouTubePlaylistMirror.mirror(context, database, playlist.playlist.id, playlist.playlist.name)) created++
             else failed += playlist.playlist.name
             delay(400)
         }

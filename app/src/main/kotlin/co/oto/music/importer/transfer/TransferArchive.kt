@@ -18,7 +18,9 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import co.oto.music.constants.AccountChannelHandleKey
 import co.oto.music.constants.AccountEmailKey
 import co.oto.music.constants.AccountNameKey
+import co.oto.music.constants.AuthUserKey
 import co.oto.music.constants.DataSyncIdKey
+import co.oto.music.constants.PageIdKey
 import co.oto.music.constants.DeeplApiKey
 import co.oto.music.constants.DiscordAccessTokenKey
 import co.oto.music.constants.DiscordLoginStateKey
@@ -87,7 +89,7 @@ internal object TransferArchive {
 
     // creds and api keys never ride along in a backup zip
     val LoginKeys: Set<String> = setOf(
-        InnerTubeCookieKey, VisitorDataKey, DataSyncIdKey, AccountNameKey, AccountEmailKey, AccountChannelHandleKey,
+        InnerTubeCookieKey, VisitorDataKey, DataSyncIdKey, AuthUserKey, PageIdKey, AccountNameKey, AccountEmailKey, AccountChannelHandleKey,
         DiscordAccessTokenKey, DiscordRefreshTokenKey, DiscordTokenExpiresAtKey, DiscordLoginStateKey,
         DiscordLoginVerifierKey, DiscordProfileKey, EnableDiscordRPCKey,
         LastFMSessionKey, LastFMUsernameKey, EnableLastFMScrobblingKey,

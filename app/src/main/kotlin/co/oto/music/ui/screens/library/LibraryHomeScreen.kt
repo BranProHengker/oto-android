@@ -49,6 +49,7 @@ import co.oto.music.ui.component.LikedCover
 import co.oto.music.ui.component.LocalMenuState
 import co.oto.music.ui.component.navigateToTab
 import co.oto.music.ui.menu.SongMenu
+import co.oto.music.ui.screens.profiles.rememberProfilePopupAnchor
 import co.oto.music.ui.screens.search.SearchAvatar
 import co.oto.music.ui.screens.search.SearchHorizontalPadding
 import co.oto.music.ui.screens.search.rememberCollapseProgress
@@ -153,9 +154,16 @@ fun LibraryHomeScreen(
             collapseProvider = { collapse.value },
             pureBlack = pureBlack,
             trailing = {
+                val (anchorMod, openPopup) = rememberProfilePopupAnchor(
+                    anchorId = "library",
+                    navController = navController,
+                    popupSheets = menuState,
+                    showEditHome = false,
+                )
                 SearchAvatar(
                     imageUrl = profilePicStr.ifBlank { null },
-                    onClick = { navController.navigateToTab("settings") },
+                    onClick = openPopup,
+                    modifier = anchorMod,
                 )
             },
             bottomInset = bottomInset,

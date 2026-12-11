@@ -91,6 +91,8 @@ class InnerTube {
         }
 
     var useLoginForBrowse: Boolean = false
+    var authUser: String? = null
+    var pageId: String? = null
 
     /** offline mode: every request fails at once with OfflineModeException, none goes out */
     @Volatile
@@ -194,9 +196,11 @@ class InnerTube {
             }
             visitor?.let { append("X-Goog-Visitor-Id", it) }
             if (setLogin && client.loginSupported) {
+                authUser?.takeIf { it.isNotBlank() }?.let { append("X-Goog-AuthUser", it) }
+                pageId?.takeIf { it.isNotBlank() }?.let { append("X-Goog-PageId", it) }
                 cookie?.let { cookie ->
                     append("cookie", cookie)
-                    val sapisid = cookieMap["SAPISID"] ?: cookieMap["__Secure-3PAPISID"] ?: return@let
+                    val sapisid = cookieMap["SAPISID"] ?: cookieMap["__Secure-3PAPISID"] ?: cookieMap["__Secure-1PAPISID"] ?: return@let
                     val currentTime = System.currentTimeMillis() / 1000
                     // the hash is tied to the origin it goes to, one made for music.youtube.com is a 401 on www.youtube.com
                     val sapisidHash = sha1("$currentTime $sapisid ${client.apiOrigin}")

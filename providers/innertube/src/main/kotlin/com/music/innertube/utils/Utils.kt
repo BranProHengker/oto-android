@@ -87,6 +87,37 @@ fun parseCookieString(cookie: String): Map<String, String> =
         }
         .toMap()
 
+fun hasYouTubeAuthCookie(cookie: String?): Boolean {
+    if (cookie.isNullOrBlank()) return false
+    val map = runCatching { parseCookieString(cookie) }.getOrDefault(emptyMap())
+    return !map["SAPISID"].isNullOrBlank() ||
+        !map["__Secure-3PAPISID"].isNullOrBlank() ||
+        !map["__Secure-1PAPISID"].isNullOrBlank()
+}
+
+fun extractBrandPageId(explicitPageId: String?, dataSyncId: String?): String? {
+    val explicit = explicitPageId?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+    if (explicit != null) return explicit
+    val raw = dataSyncId?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return null
+    if ("||" !in raw) return null
+    val before = raw.substringBefore("||").trim()
+    val after = raw.substringAfter("||").trim()
+    return if (before.isNotEmpty() && after.isNotEmpty()) before else null
+}
+
+fun normalizeDataSyncId(raw: String?): String? {
+    val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return null
+    if ("||" !in trimmed) return trimmed
+    val before = trimmed.substringBefore("||").trim()
+    val after = trimmed.substringAfter("||").trim()
+    return when {
+        before.isNotEmpty() && after.isNotEmpty() -> before
+        before.isNotEmpty() -> before
+        after.isNotEmpty() -> after
+        else -> null
+    }
+}
+
 // some languages write durations with a dot instead of a colon (indonesian "3.45", finnish, danish), so either separator is accepted
 private val DURATION_REGEX = Regex("^(?:(\\p{Nd}+)[:.])?(\\p{Nd}+)[:.](\\p{Nd}{2})$")
 

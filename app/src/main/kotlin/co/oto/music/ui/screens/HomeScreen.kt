@@ -117,7 +117,10 @@ import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
 import co.oto.music.constants.HomeStyle
 import co.oto.music.constants.HomeStyleKey
+import co.oto.music.constants.HomeHiddenSectionsKey
+import co.oto.music.constants.HomeSectionOrderKey
 import co.oto.music.constants.ProfilePicUriKey
+import co.oto.music.ui.screens.profiles.rememberProfilePopupAnchor
 import co.oto.music.constants.ThumbnailCornerRadius
 import co.oto.music.db.entities.Album
 import co.oto.music.db.entities.Artist
@@ -136,6 +139,7 @@ import co.oto.music.ui.component.ArtistListCard
 import co.oto.music.ui.component.BonesHost
 import co.oto.music.ui.component.coverTintBackground
 import co.oto.music.ui.component.HeroCarousel
+import co.oto.music.ui.screens.recap.showRewarpStory
 import co.oto.music.ui.screens.recap.showRewrapCard
 import co.oto.music.ui.component.SpeedDialSheet
 import co.oto.music.ui.screens.library.openLibraryItem
@@ -206,6 +210,7 @@ sealed class HomeSection(val id: String) {
     data object AllTimeHits : HomeSection("all_time_hits")
     data object LiveShows : HomeSection("live_shows")
     data object MusicVideos : HomeSection("music_videos")
+    data object RecommendedForYou : HomeSection("recommended_for_you")
     data class Category(val categoryId: String) : HomeSection("category_$categoryId")
 
     data class HomePageSection(val index: Int, val title: String) : HomeSection("home_page_section_${index}_$title")
@@ -687,6 +692,8 @@ fun HomeScreen(
         }
     }
     val homePage by viewModel.homePage.collectAsState()
+    val userRecommendedSongs by viewModel.userRecommendedSongs.collectAsState()
+    val promotedHomeSectionIndex by viewModel.promotedHomeSectionIndex.collectAsState()
     val dailyDiscover by viewModel.dailyDiscover.collectAsState()
     val similarRecommendations by viewModel.similarRecommendations.collectAsState()
     val communityPlaylists by viewModel.communityPlaylists.collectAsState()
@@ -732,6 +739,7 @@ fun HomeScreen(
 
     val startListeningGridState = rememberTrackGridState()
     val quickPicksLazyGridState = rememberTrackGridState()
+    val recommendedForYouGridState = rememberTrackGridState()
     val forgottenFavoritesLazyGridState = rememberTrackGridState()
     val homeStyle by rememberEnumPreference(HomeStyleKey, defaultValue = HomeStyle.OTO)
 
@@ -760,6 +768,8 @@ fun HomeScreen(
     val accountName by viewModel.accountName.collectAsState()
     val accountImageUrl by viewModel.accountImageUrl.collectAsState()
     val profilePicUri by rememberPreference(ProfilePicUriKey, "")
+    val homeSectionOrder by rememberPreference(HomeSectionOrderKey, "")
+    val homeHiddenSections by rememberPreference(HomeHiddenSectionsKey, "")
 
     val localProfileImageUrl = profilePicUri
         .takeIf { it.isNotBlank() }
@@ -986,10 +996,6 @@ fun HomeScreen(
 
     // the year's story leads the hero from the 1st of december to the 6th of january, and opens from it
     val rewrapCard = co.oto.music.ui.component.rememberRewrapHero()
-    var showRewrap by remember { mutableStateOf(false) }
-    if (showRewrap) {
-        co.oto.music.ui.screens.recap.RewarpStoryHost(onClosed = { showRewrap = false })
-    }
 
     // the speed dial's covers for the hero card, and the sheet it summons
     val speedDialCovers = remember(speedDialItems) {
@@ -1192,6 +1198,7 @@ fun HomeScreen(
 
             if (recentlyPlayed?.isNotEmpty() == true) list.add(HomeSection.RecentlyPlayed)
             if (pinnedItems.isNotEmpty()) list.add(HomeSection.Pinned)
+            if (userRecommendedSongs.isNotEmpty()) list.add(HomeSection.RecommendedForYou)
             if (mostPlayedSongsForHome?.isNotEmpty() == true) list.add(HomeSection.MostPlayed)
             addCategories()
             if (communityPlaylists?.isNotEmpty() == true) list.add(HomeSection.FromTheCommunity)
@@ -1213,7 +1220,8 @@ fun HomeScreen(
             val homePageSections = homePage?.sections.orEmpty()
                 .mapIndexed { index, section -> index to section }
                 .filter { (index, section) ->
-                    feedVideoKinds[index] != FeedVideoKind.Live && feedVideoKinds[index] != FeedVideoKind.MusicVideos &&
+                    index != promotedHomeSectionIndex &&
+                        feedVideoKinds[index] != FeedVideoKind.Live && feedVideoKinds[index] != FeedVideoKind.MusicVideos &&
                         !(section.isSpeedDial && homeStyle == HomeStyle.OTO)
                 }
             homePageSections.firstOrNull()?.let { (index, section) -> list.add(HomeSection.HomePageSection(index, section.title)) }
@@ -1222,7 +1230,7 @@ fun HomeScreen(
                 list.add(HomeSection.HomePageSection(index, section.title))
             }
 
-            list
+            applyHomeLayout(list, homeSectionOrder, homeHiddenSections)
         }
     }
 
@@ -1384,7 +1392,7 @@ fun HomeScreen(
                                 speedDialCovers = speedDialCovers,
                                 onSummonSpeedDial = openSpeedDial,
                                 rewrap = rewrapCard,
-                                onOpenRewrap = { showRewrap = true },
+                                onOpenRewrap = { menuState.showRewarpStory() },
                                 onShareRewrap = { card -> menuState.showRewrapCard(card.bundle) },
                                 modifier = Modifier.launchRise(order = 1),
                             )
@@ -1698,6 +1706,32 @@ fun HomeScreen(
                                 }
                             }
                         }
+                        HomeSection.RecommendedForYou -> {
+                            val recs = userRecommendedSongs
+                            if (recs.isNotEmpty()) {
+                                val owner = speedDialOwner
+                                homeItem("recommended_for_you_title", revealSeen, "title") {
+                                    HomeSectionTitle(
+                                        title = if (owner != null) {
+                                            stringResource(R.string.home_recommended_for_user, owner)
+                                        } else {
+                                            stringResource(R.string.home_recommended_for_you)
+                                        },
+                                        label = stringResource(R.string.home_recommended_eyebrow),
+                                    )
+                                }
+                                homeItem("recommended_for_you_list", revealSeen, "trackGrid") {
+                                    HomeTrackGrid(
+                                        items = recs,
+                                        state = recommendedForYouGridState,
+                                        rowSpacing = 6.dp,
+                                        columnWidth = trackColumnWidth,
+                                        key = { _, song -> song.id },
+                                        content = trackRow,
+                                    )
+                                }
+                            }
+                        }
                         is HomeSection.HomePageSection -> {
                             val sectionData = homePage?.sections?.getOrNull(section.index)
                             sectionData?.let {
@@ -1896,6 +1930,12 @@ fun HomeScreen(
                         )
                     }
 
+                    val (profileAnchorMod, openProfilePopup) = rememberProfilePopupAnchor(
+                        anchorId = "home",
+                        navController = navController,
+                        popupSheets = menuState,
+                        showEditHome = true,
+                    )
                     Box(
                         modifier = Modifier
                             .launchRise(order = 0, distance = HomeTopBarRise)
@@ -1907,14 +1947,14 @@ fun HomeScreen(
                             }
                             .height(44.dp)
                             .clip(RoundedCornerShape(50))
-                            .clickable { navController.navigateToTab("settings") },
+                            .clickable(onClick = openProfilePopup),
                         contentAlignment = Alignment.CenterEnd
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(vertical = 4.dp)
                         ) {
-            val avatarBoundsModifier = Modifier
+                            val avatarBoundsModifier = profileAnchorMod
                             if (profileImageUrl != null) {
                                 AsyncImage(
                                     model = profileImageRequest,

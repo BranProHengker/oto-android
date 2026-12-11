@@ -4,6 +4,7 @@ package co.oto.music.ui.screens.settings
 
 import co.oto.music.ui.component.navigateToTab
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,7 @@ import co.oto.music.modules.skin.ActiveSkin
 import co.oto.music.ui.screens.devices.showDeviceIntegration
 import co.oto.music.ui.screens.settings.integrations.IntegrationsRoute
 import co.oto.music.constants.ProfilePicUriKey
+import co.oto.music.constants.SettingsGridViewKey
 import co.oto.music.ui.component.GlassState
 import co.oto.music.ui.component.SettingsHighlight
 import co.oto.music.ui.component.glassRoot
@@ -83,10 +86,27 @@ fun OtoSettingsScreen(navController: NavController, pane: SettingsPane? = null) 
     val devices = co.oto.music.ui.screens.devices.rememberDevicesLink()
     // on a wide screen the list stays put and its pages open beside it; device integration is a sheet over either
     val open: (String) -> Unit = { route ->
+        SettingsGridTransition.clearPending()
         when {
             route == co.oto.music.ui.screens.devices.DeviceIntegrationRoute -> sheets.showDeviceIntegration(devices)
             pane != null -> navController.openSettingsPage(route)
             else -> navController.navigate(route)
+        }
+    }
+    val openFromGridCard: (String) -> Unit = { route ->
+        when {
+            route == co.oto.music.ui.screens.devices.DeviceIntegrationRoute -> {
+                SettingsGridTransition.clearPending()
+                sheets.showDeviceIntegration(devices)
+            }
+            pane != null -> {
+                SettingsGridTransition.clearPending()
+                navController.openSettingsPage(route)
+            }
+            else -> {
+                SettingsGridTransition.arm(route)
+                navController.navigate(route)
+            }
         }
     }
     val selected = pane?.selectedRoute
@@ -94,6 +114,7 @@ fun OtoSettingsScreen(navController: NavController, pane: SettingsPane? = null) 
     val glassState = remember { GlassState() }
 
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
+    val (isGridView, setGridView) = rememberPreference(SettingsGridViewKey, true)
 
     var query by remember { mutableStateOf(TextFieldValue()) }
     var isSearchFocused by remember { mutableStateOf(false) }
@@ -307,101 +328,131 @@ fun OtoSettingsScreen(navController: NavController, pane: SettingsPane? = null) 
                         )
                         return@Column
                     }
-                    RecommendedCard(recommendations = recommendations, open = open)
+                    AnimatedContent(
+                        targetState = isGridView,
+                        transitionSpec = {
+                            fadeIn(tween(220, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(180, easing = FastOutSlowInEasing))
+                        },
+                        label = "settingsViewMode",
+                    ) { grid ->
+                        if (grid) {
+                            SettingsGridView(
+                                recommendations = recommendations,
+                                open = open,
+                                openFromGridCard = openFromGridCard,
+                                selected = selected,
+                                enableExpandTransform = pane == null,
+                            )
+                        } else {
+                            Column {
+                                RecommendedCard(recommendations = recommendations, open = open)
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                                Spacer(modifier = Modifier.height(18.dp))
 
-                    // Divider
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp)
-                            .height(0.8.dp)
-                            .background(Color.White.copy(alpha = 0.1f))
-                    )
+                                // Divider
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp)
+                                        .height(0.8.dp)
+                                        .background(Color.White.copy(alpha = 0.1f))
+                                )
 
-                    Spacer(modifier = Modifier.height(18.dp))
+                                Spacer(modifier = Modifier.height(18.dp))
 
-                    // Separate Bubble Pills for Categories (No outlines, individually bubble-wrapped)
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // in the order of the design: sound first, then how the app acts and looks, then the rest
-                        CategoryBubble(
-                            title = stringResource(R.string.settings_audio_lab_category),
-                            iconRes = R.drawable.equalizer,
-                            selected = selected == "audio_lab",
-                            onClick = { open("audio_lab") }
-                        )
+                                // Separate Bubble Pills for Categories (No outlines, individually bubble-wrapped)
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    // in the order of the design: sound first, then how the app acts and looks, then the rest
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_audio_lab_category),
+                                        iconRes = R.drawable.equalizer,
+                                        selected = selected == "audio_lab",
+                                        onClick = { open("audio_lab") }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.settings_playback_category),
-                            iconRes = R.drawable.play,
-                            selected = selected == PlaybackSettingsRoute,
-                            onClick = { open(PlaybackSettingsRoute) }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_playback_category),
+                                        iconRes = R.drawable.play,
+                                        selected = selected == PlaybackSettingsRoute,
+                                        onClick = { open(PlaybackSettingsRoute) }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.settings_now_playing),
-                            iconRes = R.drawable.lyrics,
-                            selected = selected == NowPlayingSettingsRoute,
-                            onClick = { open(NowPlayingSettingsRoute) }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_now_playing),
+                                        iconRes = R.drawable.lyrics,
+                                        selected = selected == NowPlayingSettingsRoute,
+                                        onClick = { open(NowPlayingSettingsRoute) }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.settings_app_behaviour),
-                            iconRes = R.drawable.settings,
-                            selected = selected == "general_settings",
-                            onClick = { open("general_settings") }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_app_behaviour),
+                                        iconRes = R.drawable.settings,
+                                        selected = selected == "general_settings",
+                                        onClick = { open("general_settings") }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.settings_customisation_category),
-                            iconRes = R.drawable.palette,
-                            selected = selected == "customisation_settings",
-                            onClick = { open("customisation_settings") }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_customisation_category),
+                                        iconRes = R.drawable.palette,
+                                        selected = selected == "customisation_settings",
+                                        onClick = { open("customisation_settings") }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.storage),
-                            iconRes = R.drawable.storage,
-                            selected = selected == "storage_settings",
-                            onClick = { open("storage_settings") }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.storage),
+                                        iconRes = R.drawable.storage,
+                                        selected = selected == "storage_settings",
+                                        onClick = { open("storage_settings") }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.integrations),
-                            iconRes = R.drawable.integration,
-                            selected = selected == IntegrationsRoute,
-                            onClick = { open(IntegrationsRoute) }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.integrations),
+                                        iconRes = R.drawable.integration,
+                                        selected = selected == IntegrationsRoute,
+                                        onClick = { open(IntegrationsRoute) }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.devices_title),
-                            iconRes = R.drawable.cast_connected,
-                            selected = false,
-                            onClick = { open(co.oto.music.ui.screens.devices.DeviceIntegrationRoute) }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.devices_title),
+                                        iconRes = R.drawable.cast_connected,
+                                        selected = false,
+                                        onClick = { open(co.oto.music.ui.screens.devices.DeviceIntegrationRoute) }
+                                    )
 
-                        CategoryBubble(
-                            title = stringResource(R.string.settings_modules_category),
-                            iconRes = R.drawable.library_add,
-                            selected = selected == "modules",
-                            onClick = { open("modules") }
-                        )
+                                    CategoryBubble(
+                                        title = stringResource(R.string.settings_modules_category),
+                                        iconRes = R.drawable.library_add,
+                                        selected = selected == "modules",
+                                        onClick = { open("modules") }
+                                    )
 
-                        // pages the modules that are on bring to settings, right under modules
-                        co.oto.music.ui.screens.settings.modules.ModuleSettingsPages(open = open, selected = selected)
+                                    // pages the modules that are on bring to settings, right under modules
+                                    co.oto.music.ui.screens.settings.modules.ModuleSettingsPages(open = open, selected = selected)
+                                }
+                            }
+                        }
                     }
+
+                    SettingsViewSwitcher(
+                        isGridView = isGridView,
+                        onSelectGrid = setGridView,
+                    )
                 }
             }
 
             val bottomInset = co.oto.music.LocalPlayerAwareWindowInsets.current.asPaddingValues()
             val bottomPadding = bottomInset.calculateBottomPadding()
-            val bottomSpacerHeight = maxOf(340.dp, bottomPadding + 160.dp)
+            val bottomSpacerHeight = if (isSearching) {
+                maxOf(340.dp, bottomPadding + 160.dp)
+            } else {
+                bottomPadding + 128.dp
+            }
 
             // Headroom spacer for smooth scrolling past collapse threshold and bottom bar
             Spacer(modifier = Modifier.height(bottomSpacerHeight))

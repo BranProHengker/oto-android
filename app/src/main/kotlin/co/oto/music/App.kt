@@ -207,6 +207,11 @@ class App : Application(), SingletonImageLoader.Factory {
         AppProxy.apply(AppProxy.configFrom(settings))
 
         YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true
+        YouTube.authUser = settings[AuthUserKey]?.trim()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+        val initDataSyncId = settings[DataSyncIdKey]
+        val initPageId = com.music.innertube.utils.extractBrandPageId(settings[PageIdKey], initDataSyncId)
+        YouTube.pageId = initPageId
+        YouTube.dataSyncId = initPageId ?: com.music.innertube.utils.normalizeDataSyncId(initDataSyncId)
         YouTube.ipVersion = settings[IpVersionKey]?.toEnum(defaultValue = IpVersion.AUTO) ?: IpVersion.AUTO
         co.oto.music.utils.YTPlayerUtils.backend =
             settings[StreamBackendKey]?.toEnum(defaultValue = StreamBackend.INNERTUBEX) ?: StreamBackend.INNERTUBEX
@@ -254,15 +259,21 @@ class App : Application(), SingletonImageLoader.Factory {
 
         applicationScope.launch(Dispatchers.IO) {
             dataStore.data
-                .map { it[DataSyncIdKey] }
+                .map { Triple(it[DataSyncIdKey], it[PageIdKey], it[AuthUserKey]) }
                 .distinctUntilChanged()
-                .collect { dataSyncId ->
-                    YouTube.dataSyncId = dataSyncId?.let {
-                        it.takeIf { !it.contains("||") }
-                            ?: it.takeIf { it.endsWith("||") }?.substringBefore("||")
-                            ?: it.substringAfter("||")
-                    }
+                .collect { (dataSyncId, rawPageId, authUser) ->
+                    val resolvedPageId = com.music.innertube.utils.extractBrandPageId(rawPageId, dataSyncId)
+                    YouTube.pageId = resolvedPageId
+                    YouTube.dataSyncId = resolvedPageId ?: com.music.innertube.utils.normalizeDataSyncId(dataSyncId)
+                    YouTube.authUser = authUser?.trim()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
                 }
+        }
+
+        applicationScope.launch(Dispatchers.IO) {
+            dataStore.data
+                .map { it[UseLoginForBrowse] ?: true }
+                .distinctUntilChanged()
+                .collect { YouTube.useLoginForBrowse = it }
         }
 
         applicationScope.launch(Dispatchers.IO) {
@@ -368,9 +379,13 @@ class App : Application(), SingletonImageLoader.Factory {
             if (cacheSize == 0) {
                 diskCachePolicy(CachePolicy.DISABLED)
             } else {
+                // kept out of cache: some phones (tecno, infinix) empty the cache folder when the app closes, so every cover went grey offline; no_backup so backups and phone transfers skip it
+                val coverDir = noBackupFilesDir.resolve("coil")
+                // covers saved before this move along with it, a rename on the same disk is instant
+                cacheDir.resolve("coil").let { old -> if (old.exists() && !coverDir.exists()) old.renameTo(coverDir) }
                 diskCache(
                     DiskCache.Builder()
-                        .directory(cacheDir.resolve("coil"))
+                        .directory(coverDir)
                         .maxSizeBytes(cacheSize * 1024 * 1024L)
                         .build()
                 )
@@ -387,6 +402,8 @@ class App : Application(), SingletonImageLoader.Factory {
                 settings.remove(InnerTubeCookieKey)
                 settings.remove(VisitorDataKey)
                 settings.remove(DataSyncIdKey)
+                settings.remove(AuthUserKey)
+                settings.remove(PageIdKey)
                 settings.remove(AccountNameKey)
                 settings.remove(AccountEmailKey)
                 settings.remove(AccountChannelHandleKey)
@@ -402,6 +419,8 @@ class App : Application(), SingletonImageLoader.Factory {
             YouTube.cookie = null
             YouTube.visitorData = null
             YouTube.dataSyncId = null
+            YouTube.authUser = null
+            YouTube.pageId = null
             co.oto.music.utils.YTPlayerUtils.accountIsPremium = null
             co.oto.music.importer.YouTubeLikesMemory.clear(context)
             co.oto.music.importer.PendingYouTubeLikes.clear(context)

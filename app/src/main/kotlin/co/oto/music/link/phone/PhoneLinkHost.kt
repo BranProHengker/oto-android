@@ -96,8 +96,9 @@ class PhoneLinkHost @Inject constructor(
     @Volatile
     private var carActive = false
 
+    // while oto's music service is up, a paired computer or phone can still see and steer what plays here once the screen is gone, like spotify's devices
     val isActiveSurface: Boolean
-        get() = _foreground.value || carActive
+        get() = _foreground.value || carActive || (LinkPlayer.musicRunning && _devices.value.any { it.steersThis })
 
     private val _notifyShown = MutableStateFlow(prefs.getBoolean(NotifyKey, true))
     val notifyShown: StateFlow<Boolean> = _notifyShown.asStateFlow()
@@ -238,25 +239,31 @@ class PhoneLinkHost @Inject constructor(
     fun appHidden() {
         _foreground.value = false
         peers.stop()
-        if (!isActiveSurface && !shouldRunBackgroundService()) {
-            scope.launch(Dispatchers.IO) {
-                if (!isActiveSurface && !shouldRunBackgroundService()) {
-                    stop()
-                    PhoneLinkService.stop(context)
-                }
-            }
-        }
+        surfaceGone()
     }
 
     fun carSessionShown() {
         carActive = true
-        scope.launch(Dispatchers.IO) {
-            if (_devices.value.isNotEmpty()) refresh()
-        }
+        surfaceShown()
     }
 
     fun carSessionHidden() {
         carActive = false
+        surfaceGone()
+    }
+
+    // the music service says so after LinkPlayer knows, so isActiveSurface already reads the new state
+    fun musicStarted() = surfaceShown()
+
+    fun musicStopped() = surfaceGone()
+
+    private fun surfaceShown() {
+        scope.launch(Dispatchers.IO) {
+            if (_devices.value.isNotEmpty() && isActiveSurface) refresh()
+        }
+    }
+
+    private fun surfaceGone() {
         if (!isActiveSurface && !shouldRunBackgroundService()) {
             scope.launch(Dispatchers.IO) {
                 if (!isActiveSurface && !shouldRunBackgroundService()) {

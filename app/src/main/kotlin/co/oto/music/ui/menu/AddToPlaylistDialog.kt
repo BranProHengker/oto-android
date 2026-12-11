@@ -57,6 +57,7 @@ import co.oto.music.extensions.isUserLoggedIn
 import co.oto.music.importer.PlaylistAddedHere
 import co.oto.music.importer.ServiceSyncEngine
 import co.oto.music.models.toMediaMetadata
+import co.oto.music.utils.SyncUtils
 import co.oto.music.viewmodels.PlaylistsViewModel
 import com.music.innertube.YouTube
 import com.music.innertube.utils.completed
@@ -140,10 +141,18 @@ internal suspend fun addToPlaylistKeepingSync(
         }
         return
     }
-    if (!playlist.playlist.isEditable || !context.isUserLoggedIn()) return
+    if (!playlist.playlist.isEditable) return
 
-    val nonLocalIds = database.getSongsByIds(ids).filterNot { it.song.isLocal }.map { it.id }.ifEmpty { ids }
+    val nonLocalIds = database.getSongsByIds(ids).filterNot { it.song.isLocal || it.song.localUri != null }.map { it.id }.ifEmpty { ids }
     if (nonLocalIds.isEmpty()) return
+
+    val syncUtils = SyncUtils.from(context)
+    if (syncUtils != null) {
+        syncUtils.addSongsToSyncedPlaylist(playlist.id, browseId, nonLocalIds)
+        return
+    }
+
+    if (!context.isUserLoggedIn()) return
 
     YouTube.addVideosToPlaylistWithSetVideoIds(browseId, nonLocalIds)
         .onSuccess { addedPairs ->

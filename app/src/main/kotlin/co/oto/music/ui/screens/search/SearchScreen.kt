@@ -86,7 +86,9 @@ import co.oto.music.models.toMediaMetadata
 import co.oto.music.playback.queues.ListQueue
 import co.oto.music.playback.queues.YouTubeQueue
 import co.oto.music.ui.component.GlassState
+import co.oto.music.ui.component.LocalMenuState
 import co.oto.music.ui.component.glassRoot
+import co.oto.music.ui.screens.profiles.rememberProfilePopupAnchor
 import co.oto.music.utils.rememberPreference
 import co.oto.music.viewmodels.MoodAndGenresViewModel
 import co.oto.music.viewmodels.coverKey
@@ -164,10 +166,7 @@ fun SearchScreen(
 
     val activeProgress = animateFloatAsState(
         targetValue = if (active) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = SearchCollapseDurationMs,
-            easing = SearchCollapseEasing,
-        ),
+        animationSpec = co.oto.music.ui.utils.OtoMotion.Header,
         label = "searchActive",
     )
 
@@ -301,7 +300,18 @@ fun SearchScreen(
             pureBlack = pureBlack,
             title = stringResource(R.string.search),
             trailing = {
-                SearchAvatar(imageUrl = profilePicStr.ifBlank { null }, onClick = { navController.navigateToTab("settings") })
+                val menuState = LocalMenuState.current
+                val (anchorMod, openPopup) = rememberProfilePopupAnchor(
+                    anchorId = "search",
+                    navController = navController,
+                    popupSheets = menuState,
+                    showEditHome = false,
+                )
+                SearchAvatar(
+                    imageUrl = profilePicStr.ifBlank { null },
+                    onClick = openPopup,
+                    modifier = anchorMod,
+                )
             },
         ) {
             SearchField(
@@ -505,7 +515,7 @@ internal fun SearchActiveContent(
                     SearchSectionHeader(title = stringResource(R.string.search_history))
                 }
                 items(
-                    items = state.history,
+                    items = state.history.take(5),
                     key = { "history_${it.query}" },
                     contentType = { "history" },
                 ) { entry ->
@@ -523,13 +533,83 @@ internal fun SearchActiveContent(
                     )
                 }
             }
+            if (state.recommendedSongs.isNotEmpty()) {
+                item(key = "empty_recs_header") {
+                    if (state.history.isNotEmpty()) Spacer(modifier = Modifier.height(10.dp))
+                    SearchSectionHeader(title = stringResource(R.string.search_recommended_for_you))
+                }
+                items(
+                    items = state.recommendedSongs,
+                    key = { "empty_rec_${it.id}" },
+                    contentType = { "ytItem" },
+                ) { song ->
+                    SuggestionResultRow(
+                        item = song,
+                        onClick = {
+                            if (offlineMode) {
+                                playFromLibrary(song)
+                            } else {
+                                playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                            }
+                        },
+                    )
+                }
+            }
         } else {
+            if (state.topMatches.isNotEmpty()) {
+                item(key = "top_matches_header") {
+                    SearchSectionHeader(title = stringResource(R.string.search_top_matches))
+                }
+                items(
+                    items = state.topMatches,
+                    key = { "top_match_${it.id}" },
+                    contentType = { "topMatch" },
+                ) { song ->
+                    TopMatchSongPill(
+                        song = song,
+                        onClick = {
+                            if (offlineMode) {
+                                playFromLibrary(song)
+                            } else {
+                                playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                            }
+                        },
+                    )
+                }
+            }
+
+            if (state.recommendedSongs.isNotEmpty()) {
+                item(key = "song_recs_header") {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    SearchSectionHeader(title = stringResource(R.string.search_recommended_songs))
+                }
+                items(
+                    items = state.recommendedSongs,
+                    key = { "song_rec_${it.id}" },
+                    contentType = { "ytItem" },
+                ) { song ->
+                    SuggestionResultRow(
+                        item = song,
+                        onClick = {
+                            if (offlineMode) {
+                                playFromLibrary(song)
+                            } else {
+                                playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
+                            }
+                        },
+                    )
+                }
+            }
+
             if (state.suggestions.isNotEmpty()) {
                 item(key = "suggestion_header") {
+                    if (state.topMatches.isNotEmpty() || state.recommendedSongs.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
                     SearchSectionHeader(title = stringResource(R.string.suggestions))
                 }
                 items(
-                    items = state.suggestions,
+                    items = state.suggestions.take(5),
                     key = { "suggestion_$it" },
                     contentType = { "suggestion" },
                 ) { suggestion ->
@@ -571,7 +651,7 @@ internal fun SearchActiveContent(
                 }
             }
 
-            if (state.suggestions.isEmpty() && state.items.isEmpty()) {
+            if (state.suggestions.isEmpty() && state.items.isEmpty() && state.topMatches.isEmpty() && state.recommendedSongs.isEmpty()) {
                 item(key = "suggest_loading") {
                     Box(
                         modifier = Modifier.fillMaxWidth().height(180.dp),
@@ -609,6 +689,67 @@ private fun RowGlyph(icon: Int, onClick: () -> Unit) {
             tint = SearchColors.Secondary,
             modifier = Modifier.size(16.dp),
         )
+    }
+}
+
+@Composable
+private fun TopMatchSongPill(
+    song: SongItem,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SearchHorizontalPadding, vertical = 5.dp)
+            .clip(co.oto.music.ui.theme.RoundedCornerShape(18.dp))
+            .background(SearchColors.Tile)
+            .searchCardBorder(18.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SearchArtwork(
+            url = song.thumbnail,
+            size = 48.dp,
+            circle = false,
+            sharedElementKey = co.oto.music.ui.component.coverTransitionKey(song),
+        )
+        Spacer(modifier = Modifier.width(13.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = SearchColors.Primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song.artists.joinToString { it.name },
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                color = SearchColors.Secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.play),
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 

@@ -644,6 +644,7 @@ private fun CircleCover(
     }
     Box(
         modifier = modifier.drawBehind {
+            if (r <= 0f) return@drawBehind
             drawCircle(
                 brush = Brush.radialGradient(
                     0.9f to Color.Black.copy(alpha = 0.22f),
@@ -663,6 +664,7 @@ private fun CircleCover(
                 .background(Color.White.copy(alpha = 0.06f))
                 .drawWithContent {
                     drawContent()
+                    if (r <= 0f) return@drawWithContent
                     drawCircle(
                         brush = Brush.radialGradient(
                             0.82f to Color.Transparent,

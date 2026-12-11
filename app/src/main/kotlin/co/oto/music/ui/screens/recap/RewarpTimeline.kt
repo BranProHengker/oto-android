@@ -125,6 +125,7 @@ internal class RewarpTimeline(initialChapters: List<RewarpChapter>) {
         }
         if (effectivelyPaused || finished) return
         storySeconds = (storySeconds + dt).coerceAtMost(totalSeconds)
+        if (storySeconds >= totalSeconds) finished = true
     }
 
     // plays on quickly to the next beat, through the exit and the next entrance; past the last one the story ends

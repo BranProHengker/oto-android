@@ -261,7 +261,7 @@ internal fun ProfilesSheetContent(
 }
 
 @Composable
-private fun UnlockSheetContent(
+internal fun UnlockSheetContent(
     profileId: String,
     onUnlocked: (MochyProfile) -> Unit,
     onCancel: () -> Unit,

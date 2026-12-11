@@ -31,5 +31,9 @@ object SongEdits {
 
     fun of(songId: String?): SongEdit? = songId?.let { _all.value[it] }
 
+    fun putLocal(edit: SongEdit) {
+        _all.value = _all.value + (edit.songId to edit)
+    }
+
     fun applyTo(metadata: MediaMetadata): MediaMetadata = of(metadata.id)?.applyTo(metadata) ?: metadata
 }

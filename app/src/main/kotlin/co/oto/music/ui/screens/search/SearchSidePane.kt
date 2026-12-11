@@ -48,6 +48,8 @@ import co.oto.music.utils.rememberPreference
 import co.oto.music.viewmodels.OnlineSearchSuggestionViewModel
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.utils.YouTubeUrlParser
+import co.oto.music.ui.component.LocalMenuState
+import co.oto.music.ui.screens.profiles.rememberProfilePopupAnchor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -155,7 +157,18 @@ fun SearchSidePane(
             pureBlack = pureBlack,
             title = stringResource(R.string.search),
             trailing = {
-                SearchAvatar(imageUrl = profilePicStr.ifBlank { null }, onClick = { navController.navigateToTab("settings") })
+                val menuState = LocalMenuState.current
+                val (anchorMod, openPopup) = rememberProfilePopupAnchor(
+                    anchorId = "search_side",
+                    navController = navController,
+                    popupSheets = menuState,
+                    showEditHome = false,
+                )
+                SearchAvatar(
+                    imageUrl = profilePicStr.ifBlank { null },
+                    onClick = openPopup,
+                    modifier = anchorMod,
+                )
             },
         ) {
             SearchField(

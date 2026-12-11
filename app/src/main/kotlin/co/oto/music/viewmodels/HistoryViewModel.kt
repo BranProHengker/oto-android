@@ -9,8 +9,11 @@ import com.music.innertube.YouTube
 import com.music.innertube.pages.HistoryPage
 import co.oto.music.constants.HideVideoSongsKey
 import co.oto.music.constants.HistorySource
+import co.oto.music.constants.YtPullHistoryKey
 import co.oto.music.db.MusicDatabase
+import co.oto.music.utils.SyncUtils
 import co.oto.music.utils.dataStore
+import co.oto.music.utils.get
 import co.oto.music.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -34,10 +37,19 @@ class HistoryViewModel
 constructor(
     @ApplicationContext private val context: Context,
     val database: MusicDatabase,
+    private val syncUtils: SyncUtils,
 ) : ViewModel() {
     var historySource = MutableStateFlow(HistorySource.LOCAL)
 
     val historyPage = MutableStateFlow<HistoryPage?>(null)
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (context.dataStore.get(YtPullHistoryKey, true) && syncUtils.hasYouTubeAccount()) {
+                syncUtils.syncHistory()
+            }
+        }
+    }
 
     val events =
         context.dataStore.data

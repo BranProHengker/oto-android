@@ -5,7 +5,7 @@ package co.oto.music.extensions
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.music.innertube.utils.parseCookieString
+import com.music.innertube.utils.hasYouTubeAuthCookie
 import co.oto.music.constants.InnerTubeCookieKey
 import co.oto.music.constants.YtmSyncKey
 import co.oto.music.utils.dataStore
@@ -21,7 +21,7 @@ fun Context.isSyncEnabled(): Boolean {
 fun Context.isUserLoggedIn(): Boolean {
     return runBlocking {
         val cookie = dataStore[InnerTubeCookieKey] ?: ""
-        "SAPISID" in parseCookieString(cookie) && isInternetConnected()
+        hasYouTubeAuthCookie(cookie) && isInternetConnected()
     }
 }
 

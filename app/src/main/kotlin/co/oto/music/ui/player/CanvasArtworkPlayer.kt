@@ -15,7 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -232,19 +232,21 @@ fun CanvasArtworkPlayer(
         val listener =
             object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    val next =
-                        when (currentUrl) {
-                            primary -> fallback
-                            else -> null
+                    aspectRatioFrameLayout.post {
+                        val next =
+                            when (currentUrl) {
+                                primary -> fallback
+                                else -> null
+                            }
+                        if (!next.isNullOrBlank()) {
+                            currentUrl = next
+                            isVideoReady = false
                         }
-                    if (!next.isNullOrBlank()) {
-                        currentUrl = next
-                        isVideoReady = false
                     }
                 }
 
                 override fun onRenderedFirstFrame() {
-                    isVideoReady = true
+                    aspectRatioFrameLayout.post { isVideoReady = true }
                 }
 
                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
@@ -281,9 +283,9 @@ fun CanvasArtworkPlayer(
         }
     }
 
-    val alpha by animateFloatAsState(
+    val alphaState = animateFloatAsState(
         targetValue = if (isVideoReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 300),
+        animationSpec = co.oto.music.ui.utils.OtoMotion.NavFade,
         label = "canvasAlpha"
     )
 
@@ -330,7 +332,7 @@ fun CanvasArtworkPlayer(
                 )
             }
         },
-        modifier = modifier.alpha(alpha),
+        modifier = modifier.graphicsLayer { this.alpha = alphaState.value },
     )
 }
 

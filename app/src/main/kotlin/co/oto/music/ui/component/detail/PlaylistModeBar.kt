@@ -306,7 +306,7 @@ private fun EditOrderPill(
         ) {
             val miniModifier = Modifier
                 .size(37.dp)
-                .clip(TrackShape)
+                .clip(PillCoverShape)
             when {
                 cover != null -> cover(miniModifier)
                 !coverUrl.isNullOrEmpty() -> AsyncImage(

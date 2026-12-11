@@ -29,6 +29,7 @@ import co.oto.music.constants.CanvasThumbnailAnimationKey
 import co.oto.music.constants.CanvasWifiOnlyKey
 import co.oto.music.constants.DisableVideoAutoplayKey
 import co.oto.music.constants.KeepCanvasesKey
+import co.oto.music.constants.IslandLyricsLeadKey
 import co.oto.music.constants.NotificationLyricsKey
 import co.oto.music.constants.LyricsHighBloomKey
 import co.oto.music.constants.LyricsSoftLightKey
@@ -49,6 +50,7 @@ import co.oto.music.floating.rememberFloatingLyricsSwitch
 import co.oto.music.playback.islandLyricsSupported
 import co.oto.music.playback.rememberIslandLyricsSwitch
 import co.oto.music.ui.component.LocalZoomOutOverlayState
+import co.oto.music.ui.component.DefaultPlayerSeekBarSlider
 import co.oto.music.ui.component.SettingsHighlight
 import co.oto.music.ui.component.SettingsItem
 import co.oto.music.ui.component.SubSettingsScaffold
@@ -57,6 +59,7 @@ import co.oto.music.ui.player.SoftLightSupported
 import co.oto.music.ui.player.forgetKeptCanvases
 import co.oto.music.ui.screens.audiolab.LabSelect
 import co.oto.music.ui.screens.settings.integrations.spotify.SpotifyRoute
+import co.oto.music.utils.hyperIslandProtocol
 import co.oto.music.utils.rememberEnumPreference
 import co.oto.music.utils.rememberPreference
 import kotlinx.coroutines.launch
@@ -124,6 +127,8 @@ private fun lyricsItems(): List<SettingsItem> {
     val (floatingLyrics, onFloatingLyricsChange) = rememberFloatingLyricsSwitch()
     val (notificationLyrics, onNotificationLyricsChange) = rememberPreference(NotificationLyricsKey, defaultValue = false)
     val (islandLyrics, onIslandLyricsChange) = rememberIslandLyricsSwitch()
+    val (islandLead, onIslandLeadChange) = rememberPreference(IslandLyricsLeadKey, defaultValue = 700)
+    val hyperIsland = hyperIslandProtocol(LocalContext.current) >= 3
     return listOf(
         switchItem(
             key = "Translations from YouTube",
@@ -196,6 +201,25 @@ private fun lyricsItems(): List<SettingsItem> {
             checked = islandLyrics,
             onCheckedChange = onIslandLyricsChange,
             visible = islandLyricsSupported(LocalContext.current),
+        ),
+        // only hyperos's super island lags behind the song enough to need a head start
+        SettingsItem(
+            title = { ValueTitle(stringResource(R.string.settings_island_lyrics_lead), "$islandLead ms") },
+            highlightKey = "Show island lines early",
+            searchText = stringResource(R.string.settings_island_lyrics_lead),
+            description = {
+                DefaultPlayerSeekBarSlider(
+                    value = islandLead.toFloat(),
+                    onValueChange = { onIslandLeadChange(it.toInt()) },
+                    valueRange = 0f..1500f,
+                    steps = 14,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            },
+            icon = painterResource(R.drawable.speed),
+            iconShape = CircleShape,
+            isVisible = hyperIsland && islandLyrics,
+            isSubOption = true,
         ),
     )
 }

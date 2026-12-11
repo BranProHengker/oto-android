@@ -19,8 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import co.oto.music.constants.ThumbnailCornerRadius
 
@@ -38,9 +38,9 @@ fun RandomizeGridItem(
         label = "dotOffset"
     )
 
-    val loadingAlpha by animateFloatAsState(
+    val loadingAlphaState = animateFloatAsState(
         targetValue = if (isLoading) 1f else 0f,
-        animationSpec = tween(durationMillis = 400),
+        animationSpec = co.oto.music.ui.utils.OtoMotion.NavFade,
         label = "loadingAlpha"
     )
 
@@ -101,7 +101,12 @@ fun RandomizeGridItem(
                 .background(dotColor)
         )
 
-        Box(modifier = Modifier.alpha(loadingAlpha)) {
+        Box(
+            modifier = Modifier.graphicsLayer {
+                alpha = loadingAlphaState.value
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
+            }
+        ) {
             LoadingIndicator(
                 modifier = Modifier.size(48.dp),
                 color = MaterialTheme.colorScheme.onSecondaryContainer,

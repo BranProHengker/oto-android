@@ -35,10 +35,12 @@ import co.oto.music.constants.HapticSensitivity
 import co.oto.music.constants.MusicHapticsEnabledKey
 import co.oto.music.constants.MusicHapticsSensitivityKey
 import co.oto.music.constants.SetupCompletedKey
+import co.oto.music.ui.component.LocalBottomSheetPageState
 import co.oto.music.ui.component.SettingsGroup
 import co.oto.music.ui.component.SettingsGroupStyle
 import co.oto.music.ui.component.SubSettingsScaffold
 import co.oto.music.ui.component.SettingsItem
+import co.oto.music.ui.screens.recap.showRewarpStory
 import co.oto.music.utils.dataStore
 import co.oto.music.utils.rememberEnumPreference
 import co.oto.music.utils.rememberPreference
@@ -84,7 +86,7 @@ fun ExperimentalSettingsScreen(navController: NavController) {
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var showRewarp by remember { mutableStateOf(false) }
+    val sheetState = LocalBottomSheetPageState.current
 
     SubSettingsScaffold(
         title = stringResource(R.string.experimental_settings_title),
@@ -231,7 +233,7 @@ fun ExperimentalSettingsScreen(navController: NavController) {
                             detail = stringResource(R.string.experimental_rewarp_detail),
                             icon = painterResource(R.drawable.ic_oto_mark),
                             iconShape = androidx.compose.foundation.shape.CircleShape,
-                            onClick = { showRewarp = true },
+                            onClick = { sheetState.showRewarpStory(anytime = true) },
                         )
                     )
                     add(
@@ -357,9 +359,5 @@ fun ExperimentalSettingsScreen(navController: NavController) {
                     )
                 }
             )
-    }
-
-    if (showRewarp) {
-        co.oto.music.ui.screens.recap.RewarpStoryHost(onClosed = { showRewarp = false }, anytime = true)
     }
 }

@@ -54,7 +54,9 @@ fun CreatePlaylistDialog(
     val appContext = context.applicationContext
 
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
-    val isSignedIn = innerTubeCookie.isNotEmpty()
+    val isSignedIn = remember(innerTubeCookie) {
+        runCatching { com.music.innertube.utils.hasYouTubeAuthCookie(innerTubeCookie) }.getOrDefault(false)
+    }
     val syncNewPlaylists by rememberPreference(YtSyncNewPlaylistsKey, false)
 
     // Decided up front so the cover's file, its seeded colours and the playlist all agree on it.

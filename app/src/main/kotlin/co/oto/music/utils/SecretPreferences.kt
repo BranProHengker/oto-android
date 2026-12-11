@@ -4,7 +4,9 @@ package co.oto.music.utils
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import co.oto.music.constants.AuthUserKey
 import co.oto.music.constants.DataSyncIdKey
+import co.oto.music.constants.PageIdKey
 import co.oto.music.constants.DeeplApiKey
 import co.oto.music.constants.DiscordAccessTokenKey
 import co.oto.music.constants.DiscordLoginStateKey
@@ -58,6 +60,8 @@ class SecretPreferences(private val raw: DataStore<Preferences>) : DataStore<Pre
             InnerTubeCookieKey,
             VisitorDataKey,
             DataSyncIdKey,
+            AuthUserKey,
+            PageIdKey,
             DiscordAccessTokenKey,
             DiscordRefreshTokenKey,
             DiscordLoginStateKey,

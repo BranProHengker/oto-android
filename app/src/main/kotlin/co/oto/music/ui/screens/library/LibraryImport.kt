@@ -211,12 +211,17 @@ private fun ProviderMarquee(modifier: Modifier = Modifier) {
     val setWidth = (tile + gap) * BannerServices.size
     val setPx = with(LocalDensity.current) { setWidth.toPx() }
 
-    val travel = rememberInfiniteTransition(label = "providerMarquee").animateFloat(
-        initialValue = 0f,
-        targetValue = setPx,
-        animationSpec = infiniteRepeatable(tween(MarqueeMsPerIcon * BannerServices.size, easing = LinearEasing)),
-        label = "providerMarqueeTravel",
-    )
+    val obscured = co.oto.music.LocalAppContentObscured.current
+    val travel = if (obscured.value) {
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    } else {
+        rememberInfiniteTransition(label = "providerMarquee").animateFloat(
+            initialValue = 0f,
+            targetValue = setPx,
+            animationSpec = infiniteRepeatable(tween(MarqueeMsPerIcon * BannerServices.size, easing = LinearEasing)),
+            label = "providerMarqueeTravel",
+        )
+    }
 
     // moves for as long as the Library is open: bounded, that repaints the strip and not the whole
     // screen and both glass bars on every frame

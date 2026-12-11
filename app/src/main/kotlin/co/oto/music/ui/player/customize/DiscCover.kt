@@ -232,6 +232,7 @@ fun DiscCover(
         if (realistic) {
             Canvas(modifier = platterModifier) {
                 val r = size.minDimension / 2f
+                if (r <= 0f) return@Canvas
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -313,6 +314,7 @@ fun DiscCover(
         if (realistic) {
             Canvas(modifier = platterModifier) {
                 val r = size.minDimension / 2f
+                if (r <= 0f) return@Canvas
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val labelR = r * geometry.art
                 drawCircle(

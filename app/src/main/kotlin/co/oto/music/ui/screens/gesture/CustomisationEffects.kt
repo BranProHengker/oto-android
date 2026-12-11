@@ -246,7 +246,7 @@ internal fun LyricsStyleSection(modifier: Modifier = Modifier) {
 // romanisation, the romanisation as the line itself and translation, what every style draws under and over its words, plus the lyrics floating over other apps
 @Composable
 private fun LyricsReadingToggles(modifier: Modifier = Modifier) {
-    val languages = co.oto.music.ui.player.RomanizeLanguageKeys.map { rememberPreference(it, defaultValue = true) }
+    val languages = co.oto.music.ui.player.RomanizeLanguageKeys.map { rememberPreference(it, defaultValue = co.oto.music.constants.defaultRomanize(it)) }
     val romanize = languages.any { it.value }
     val (asMain, onAsMain) = rememberPreference(co.oto.music.constants.LyricsRomanizeAsMainKey, defaultValue = false)
     val (translate, onTranslate) = rememberPreference(co.oto.music.constants.TranslateLyricsKey, defaultValue = false)

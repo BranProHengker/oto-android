@@ -5,6 +5,7 @@ package co.oto.music.viewmodels
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.music.innertube.models.SongItem
 import com.music.innertube.models.WatchEndpoint
 import com.music.innertube.models.YTItem
 import com.music.innertube.models.filterExplicit
@@ -52,9 +53,31 @@ constructor(
             query
                 .flatMapLatest { query ->
                     if (query.isEmpty()) {
-                        database.searchHistory().map { history ->
+                        if (UserRecommendationsCache.songs.value.isEmpty() && !co.oto.music.utils.OfflineMode.isOn) {
+                            viewModelScope.launch(Dispatchers.IO) {
+                                val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+                                val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+                                val homeSongs = YouTube.home().getOrNull()?.sections
+                                    ?.filterNot { it.isSpeedDial }
+                                    ?.flatMap { it.items.filterIsInstance<SongItem>() }
+                                    ?.distinctBy { it.id }
+                                    ?.filterExplicit(hideExplicit)
+                                    ?.filterVideoSongs(hideVideoSongs)
+                                    ?.take(12)
+                                    .orEmpty()
+                                if (homeSongs.isNotEmpty() && UserRecommendationsCache.songs.value.isEmpty()) {
+                                    UserRecommendationsCache.songs.value = homeSongs
+                                }
+                            }
+                        }
+                        combine(
+                            database.searchHistory(),
+                            UserRecommendationsCache.songs,
+                        ) { history, userRecs ->
                             SearchSuggestionViewState(
                                 history = history,
+                                recommendedSongs = userRecs.take(8),
+                                isLoading = false,
                             )
                         }
                     } else if (co.oto.music.utils.OfflineMode.isOn) {
@@ -132,12 +155,48 @@ constructor(
                                 )
                             }
                         } else {
+                            delay(120)
                             val parsedUrl = YouTubeUrlParser.parse(query)
                             val parsedItem = if (parsedUrl != null) fetchParsedUrlItem(parsedUrl) else null
 
                             val result = if (parsedUrl != null) null else YouTube.searchSuggestions(query).getOrNull()
                             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+
+                            val rawItems = listOfNotNull(parsedItem) +
+                                result
+                                    ?.recommendedItems
+                                    ?.distinctBy { it.id }
+                                    ?.filter { it.id != parsedItem?.id }
+                                    ?.filterExplicit(hideExplicit)
+                                    ?.filterVideoSongs(hideVideoSongs)
+                                    .orEmpty()
+
+                            val suggestedSongs = rawItems.filterIsInstance<SongItem>()
+                            // Ensure up to 2 crisp top-match songs when live suggestions have fewer than 2 songs
+                            val extraSongMatches = if (parsedUrl == null && suggestedSongs.size < 2) {
+                                withContext(Dispatchers.IO) {
+                                    YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull()?.items
+                                        ?.filterIsInstance<SongItem>()
+                                        ?.filterExplicit(hideExplicit)
+                                        ?.filterVideoSongs(hideVideoSongs)
+                                        ?.take(6)
+                                        .orEmpty()
+                                }
+                            } else {
+                                emptyList()
+                            }
+
+                            val allMatchedSongs = (suggestedSongs + extraSongMatches).distinctBy { it.id }
+                            val topMatches = allMatchedSongs.take(2)
+                            val topMatchIds = topMatches.mapTo(HashSet()) { it.id }
+                            val recSongs = (allMatchedSongs.drop(2) + UserRecommendationsCache.songs.value)
+                                .distinctBy { it.id }
+                                .filter { it.id !in topMatchIds }
+                                .filterExplicit(hideExplicit)
+                                .filterVideoSongs(hideVideoSongs)
+                                .take(6)
+                            val nonSongItems = rawItems.filterNot { it is SongItem && it.id in topMatchIds }
 
                             database
                                 .searchHistory(query)
@@ -154,15 +213,11 @@ constructor(
                                             // a suggestion repeated twice gave two rows the same key and closed the app
                                             ?.distinct()
                                             .orEmpty(),
-                                        items = listOfNotNull(parsedItem) +
-                                        result
-                                            ?.recommendedItems
-                                            ?.distinctBy { it.id }
-                                            ?.filter { it.id != parsedItem?.id }
-                                            ?.filterExplicit(hideExplicit)
-                                            ?.filterVideoSongs(hideVideoSongs)
-                                            .orEmpty(),
-                                        isFromLink = parsedUrl != null
+                                        topMatches = topMatches,
+                                        recommendedSongs = recSongs,
+                                        items = nonSongItems,
+                                        isFromLink = parsedUrl != null,
+                                        isLoading = false,
                                     )
                                 }
                         }
@@ -188,8 +243,11 @@ constructor(
 data class SearchSuggestionViewState(
     val history: List<SearchHistory> = emptyList(),
     val suggestions: List<String> = emptyList(),
+    val topMatches: List<SongItem> = emptyList(),
+    val recommendedSongs: List<SongItem> = emptyList(),
     val items: List<YTItem> = emptyList(),
     val isFromLink: Boolean = false,
+    val isLoading: Boolean = false,
 )
 
 /** how many of each kind offline search shows */

@@ -62,7 +62,7 @@ fun LyricsReadings(
 ) {
     val context = LocalContext.current
     // every language switch, in the order of RomanizeLanguageKeys; the list never changes, so reading them in a loop is safe
-    val switches = RomanizeLanguageKeys.map { key -> rememberPreference(key, defaultValue = true).value }
+    val switches = RomanizeLanguageKeys.map { key -> rememberPreference(key, defaultValue = co.oto.music.constants.defaultRomanize(key)).value }
     val (readingScript) = rememberPreference(co.oto.music.constants.LyricsReadingScriptKey, defaultValue = co.oto.music.constants.defaultReadingScript())
 
     LaunchedEffect(lines, switches, readingScript) {

@@ -126,7 +126,8 @@ private fun ReadingCredit(rawLyrics: String?) {
     val switch = remember(rawLyrics) {
         rawLyrics?.let { romanizeSwitchFor(co.oto.music.lyrics.LyricsUtils.parseLyricsCached(it)) }
     }
-    val (on) = co.oto.music.utils.rememberPreference(switch ?: co.oto.music.constants.LyricsRomanizeJapaneseKey, defaultValue = true)
+    val key = switch ?: co.oto.music.constants.LyricsRomanizeJapaneseKey
+    val (on) = co.oto.music.utils.rememberPreference(key, defaultValue = co.oto.music.constants.defaultRomanize(key))
     val (script) = co.oto.music.utils.rememberPreference(
         co.oto.music.constants.LyricsReadingScriptKey,
         defaultValue = co.oto.music.constants.defaultReadingScript(),

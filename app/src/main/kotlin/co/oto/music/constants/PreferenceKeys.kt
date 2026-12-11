@@ -63,6 +63,8 @@ enum class HomeStyle(val displayName: String) {
 }
 
 val HomeStyleKey = stringPreferencesKey("homeStyle")
+val HomeSectionOrderKey = stringPreferencesKey("homeSectionOrder")
+val HomeHiddenSectionsKey = stringPreferencesKey("homeHiddenSections")
 
 // how playlist and album headers are laid out at the top of the page
 enum class PlaylistStyle(val displayName: String) {
@@ -164,6 +166,10 @@ val HomeSearchProviderKey = stringPreferencesKey("homeSearchProvider")
 val SpotifyClientModeKey = booleanPreferencesKey("spotifyClientMode")
 /** Preferred link format when copying a song link: "auto", "youtube", "spotify", or "applemusic". */
 val PreferredShareLinkSourceKey = stringPreferencesKey("preferredShareLinkSource")
+// the "Share to streaming apps" tile, off by default since it sends the track link to a resolver
+val ShareToStreamingAppsKey = booleanPreferencesKey("shareToStreamingApps")
+// the link resolvers as ordered JSON, blank means the defaults
+val LinkResolversKey = stringPreferencesKey("linkResolvers")
 val SpotifyAutoSyncKey = booleanPreferencesKey("spotifyAutoSync")
 val SpotifySyncHistoryKey = booleanPreferencesKey("spotifySyncHistory")
 val SpotifySyncLikesKey = booleanPreferencesKey("spotifySyncLikes")
@@ -962,6 +968,8 @@ val CarLyricsKey = booleanPreferencesKey("carLyrics")
 val NotificationLyricsKey = booleanPreferencesKey("notificationLyrics")
 // the line being sung on the phone's island: an android 16 live update, or the session's title on vivo's origin island; off by default
 val IslandLyricsKey = booleanPreferencesKey("islandLyrics")
+// how far ahead of the song hyperos's super island is sent its line, to make up for the moment it takes to redraw
+val IslandLyricsLeadKey = intPreferencesKey("islandLyricsLeadMs")
 // the line being sung floating over other apps in a little pill, off until turned on and allowed to draw over them
 val FloatingLyricsKey = booleanPreferencesKey("floatingLyrics")
 // where the floating lyrics pill was left on screen, in px from the top left; missing until it's first moved
@@ -1003,6 +1011,9 @@ val TranslateLanguageKey = stringPreferencesKey("translateLanguage")
 val LyricsReadingScriptKey = stringPreferencesKey("lyricsReadingScript")
 
 fun defaultReadingScript(): String = if (java.util.Locale.getDefault().language == "ko") "hangul" else "latin"
+
+// a language's readings switch before anyone touches it: on, except korean for someone using the app in korean, who reads hangul already
+fun defaultRomanize(key: Preferences.Key<Boolean>): Boolean = !(key == LyricsRomanizeKoreanKey && java.util.Locale.getDefault().language == "ko")
 
 // extra wishes added to the AI's translation prompt, like "casual speech" or "keep it singable"
 val TranslateInstructionsKey = stringPreferencesKey("translateInstructions")
@@ -1122,6 +1133,8 @@ enum class SearchSource {
 
 val VisitorDataKey = stringPreferencesKey("visitorData")
 val DataSyncIdKey = stringPreferencesKey("dataSyncId")
+val AuthUserKey = stringPreferencesKey("authUser")
+val PageIdKey = stringPreferencesKey("pageId")
 val InnerTubeCookieKey = stringPreferencesKey("innerTubeCookie")
 val AccountNameKey = stringPreferencesKey("accountName")
 val AccountEmailKey = stringPreferencesKey("accountEmail")
@@ -1480,3 +1493,6 @@ val AppFontModeKey = stringPreferencesKey("appFontMode")
 val CustomFontIdKey = stringPreferencesKey("customFontId")
 val CustomFontNameKey = stringPreferencesKey("customFontName")
 val FontCustomizerConfigKey = stringPreferencesKey("fontCustomizerConfig")
+
+// true = redesigned grid settings layout (default), false = classic list layout
+val SettingsGridViewKey = booleanPreferencesKey("settingsGridView")

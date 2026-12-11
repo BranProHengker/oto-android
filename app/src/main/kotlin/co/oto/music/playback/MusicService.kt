@@ -209,6 +209,9 @@ import co.oto.music.extensions.toEnum
 import co.oto.music.extensions.toMediaItem
 import co.oto.music.extensions.toPersistQueue
 import co.oto.music.extensions.toQueue
+import co.oto.music.link.LinkPlayer
+import co.oto.music.link.isTelevision
+import co.oto.music.link.phone.PhoneLinkHost
 import co.oto.music.lyrics.LyricsHelper
 import co.oto.music.models.PersistPlayerState
 import co.oto.music.models.PersistQueue
@@ -362,6 +365,10 @@ class MusicService :
 
     @Inject
     lateinit var serviceSyncEngine: co.oto.music.importer.ServiceSyncEngine
+
+    // lazy so nobody without a paired device brings up the link
+    @Inject
+    lateinit var phoneLink: dagger.Lazy<PhoneLinkHost>
 
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
@@ -1176,6 +1183,11 @@ class MusicService :
                 .also { it.start() }
         }
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
+        // a paired computer or phone keeps seeing and steering the music here after oto's screen is gone, like spotify's devices
+        LinkPlayer.musicStarted {
+            PlayerConnection(this, binder, database, scope).also { it.isUiVisible.value = false }
+        }
+        if (!isTelevision() && PhoneLinkHost.hasPairedDevices(this)) phoneLink.get().musicStarted()
         if (!screenReceiverRegistered) {
             val screenFilter = android.content.IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -1259,6 +1271,16 @@ class MusicService :
 
         // the hand edits from the song edit sheet, kept in memory for building queue items and the player
         co.oto.music.songedit.SongEdits.follow(database, scope)
+        scope.launch {
+            co.oto.music.songedit.SongEdits.all.collect {
+                val raw = player.currentMetadata ?: return@collect
+                val applied = co.oto.music.songedit.SongEdits.applyTo(raw)
+                if (currentMediaMetadata.value != applied) {
+                    currentMediaMetadata.value = applied
+                    publishPresence()
+                }
+            }
+        }
 
         scope.launch {
             connectivityObserver.networkStatus.collect { isConnected ->
@@ -4383,12 +4405,13 @@ class MusicService :
         val presenceActive = discordPresence.isActive
         // skip presence work in the background when discord is off, while keeping the foreground preview current
         if (!presenceActive && !appInForegroundFlow.value) return
-        val metadata = player.currentMetadata
+        val rawMetadata = player.currentMetadata
         val state = player.playbackState
-        if (metadata == null || state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
+        if (rawMetadata == null || state == Player.STATE_IDLE || state == Player.STATE_ENDED) {
             discordPresence.update(null)
             return
         }
+        val metadata = co.oto.music.songedit.SongEdits.applyTo(rawMetadata)
         // the library's record lags a moment behind a song change; use it only once it's this song
         val song = currentSong.value?.takeIf { it.id == metadata.id }
         val facts = streamFacts.value[metadata.id]
@@ -4397,7 +4420,7 @@ class MusicService :
                 mediaId = metadata.id,
                 title = metadata.title,
                 artist = metadata.artists.joinToString { it.name },
-                album = metadata.album?.title ?: song?.song?.albumName,
+                album = metadata.album?.title?.takeIf { it.isNotBlank() } ?: song?.song?.albumName?.takeIf { it.isNotBlank() },
                 artworkUrl = metadata.thumbnailUrl,
                 artistArtworkUrl = song?.artists?.firstNotNullOfOrNull { it.thumbnailUrl }
                     ?: if (presenceActive) artistPhotoFor(song?.artists) else null,
@@ -5226,6 +5249,8 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        LinkPlayer.musicStopped()
+        if (!isTelevision() && PhoneLinkHost.hasPairedDevices(this)) phoneLink.get().musicStopped()
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.removeObserver(appLifecycleObserver)
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenStateReceiver) }

@@ -665,6 +665,7 @@ class MainActivity : ComponentActivity() {
                     .lookScreen()
                     .background(lookPaper ?: if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
             ) {
+                val rootMaxWidth = maxWidth
                 val glassState = remember { GlassState().also { rootGlassState = it } }
                 val hideAppChrome = remember { mutableStateOf(false) }
                 val detailAccentColor = remember { mutableStateOf<Color?>(null) }
@@ -772,8 +773,8 @@ class MainActivity : ComponentActivity() {
                             ?.arguments?.let { "${it.getString("id")}/${it.getString("page")}" }
                     }
                 }
-                // a phone on its side or a tablet: the mini player and the tabs share one pill along the bottom
-                val wideBar = if (isWideLayout()) {
+                // a phone on its side or a tablet: the mini player and the tabs share one pill along the bottom; check actual maxWidth too so a mid-rotation frame never feeds portrait width into the wide bar
+                val wideBar = if (isWideLayout() && maxWidth >= 600.dp) {
                     co.oto.music.ui.component.rememberWideBar(maxWidth, maxHeight, navigationItems.size)
                 } else null
                 val miniPill = wideBar?.miniFrame ?: co.oto.music.ui.component.PhoneMiniPill
@@ -957,6 +958,7 @@ class MainActivity : ComponentActivity() {
                 // with more than one profile, who's listening is asked before the intro plays
                 var choosingProfile by remember { mutableStateOf(co.oto.music.ui.screens.profiles.ProfileGate.needed(context)) }
                 val profileSheet = remember { co.oto.music.ui.screens.profiles.ProfileSheetController() }
+                val profileQuickPopup = remember { co.oto.music.ui.screens.profiles.ProfileQuickPopupController() }
                 // a restore from setup restarts mochy with setup already marked done, so setup comes back once for the tutorial and the card
                 var finishingSetup by remember { mutableStateOf(co.oto.music.viewmodels.OnboardingViewModel.isResumingAfterRestore(context)) }
 
@@ -982,6 +984,7 @@ class MainActivity : ComponentActivity() {
                     LocalLaunchIntro provides launchIntro,
                     co.oto.music.ui.component.LocalBlurQuality provides blurQuality,
                     co.oto.music.ui.screens.profiles.LocalProfileSheet provides profileSheet,
+                    co.oto.music.ui.screens.profiles.LocalProfileQuickPopup provides profileQuickPopup,
                 ) {
                     co.oto.music.ui.component.PopupSheetHost(
                         states = listOf(
@@ -1273,14 +1276,14 @@ class MainActivity : ComponentActivity() {
                                         co.oto.music.ui.screens.settings.modules.LocalModuleNavController provides navController,
                                     ) {
                                     // the settings list stays at the left of a wide screen while its pages open beside it
-                                    val settingsPane = isWideLayout() &&
+                                    val settingsPane = isWideLayout() && rootMaxWidth >= 600.dp &&
                                         co.oto.music.ui.screens.settings.showsSettingsPane(backStack, currentRoute)
                                     // one glass capture for both panes so the bar frosts what's under it (including any app-wide module background)
                                     Box(
                                         Modifier
                                             .fillMaxSize()
                                             .windowInsetsPadding(WindowInsets.stableSystemBars.only(WindowInsetsSides.Horizontal))
-                                            .glassRoot(glassState, isActive = { playerBottomSheetState.progress < 0.999f })
+                                            .glassRoot(glassState, isActive = { playerBottomSheetState.progress <= 0.001f })
                                     ) {
                                     co.oto.music.ui.screens.settings.modules.ModuleAppBackground(
                                         currentRoute = currentRoute,
@@ -1295,6 +1298,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     // on its side the search field and its history stay at the left while the categories or results change beside it
                                     if (co.oto.music.ui.utils.isLandscapeLayout() &&
+                                        rootMaxWidth >= 600.dp &&
                                         co.oto.music.ui.screens.search.showsSearchPane(currentRoute)
                                     ) {
                                         co.oto.music.ui.screens.search.SearchSidePane(
@@ -1322,9 +1326,9 @@ class MainActivity : ComponentActivity() {
                                                 val previousRouteIndex = tabOwnership.indexOf(initialState, stack)
 
                                                 if (currentRouteIndex == -1 || currentRouteIndex >= previousRouteIndex)
-                                                    slideInHorizontally { it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { it / 8 } + fadeIn(co.oto.music.ui.utils.OtoMotion.NavFade)
                                                 else
-                                                    slideInHorizontally { -it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { -it / 8 } + fadeIn(co.oto.music.ui.utils.OtoMotion.NavFade)
                                             }
                                         },
 
@@ -1335,9 +1339,9 @@ class MainActivity : ComponentActivity() {
                                                 val targetRouteIndex = tabOwnership.indexOf(targetState, stack)
 
                                                 if (targetRouteIndex == -1 || targetRouteIndex >= currentRouteIndex)
-                                                    slideOutHorizontally { -it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { -it / 8 } + fadeOut(co.oto.music.ui.utils.OtoMotion.NavFade)
                                                 else
-                                                    slideOutHorizontally { it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { it / 8 } + fadeOut(co.oto.music.ui.utils.OtoMotion.NavFade)
                                             }
                                         },
 
@@ -1348,9 +1352,9 @@ class MainActivity : ComponentActivity() {
                                                 val previousRouteIndex = tabOwnership.indexOf(initialState, stack)
 
                                                 if (previousRouteIndex != -1 && previousRouteIndex < currentRouteIndex)
-                                                    slideInHorizontally { it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { it / 8 } + fadeIn(co.oto.music.ui.utils.OtoMotion.NavFade)
                                                 else
-                                                    slideInHorizontally { -it / 8 } + fadeIn(tween(200))
+                                                    slideInHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { -it / 8 } + fadeIn(co.oto.music.ui.utils.OtoMotion.NavFade)
                                             }
                                         },
 
@@ -1361,9 +1365,9 @@ class MainActivity : ComponentActivity() {
                                                 val targetRouteIndex = tabOwnership.indexOf(targetState, stack)
 
                                                 if (currentRouteIndex != -1 && currentRouteIndex < targetRouteIndex)
-                                                    slideOutHorizontally { -it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { -it / 8 } + fadeOut(co.oto.music.ui.utils.OtoMotion.NavFade)
                                                 else
-                                                    slideOutHorizontally { it / 8 } + fadeOut(tween(200))
+                                                    slideOutHorizontally(co.oto.music.ui.utils.OtoMotion.NavSlide) { it / 8 } + fadeOut(co.oto.music.ui.utils.OtoMotion.NavFade)
                                             }
                                         },
                                         modifier = Modifier.weight(1f).lookTransitionGlitch(currentRoute)
@@ -1400,7 +1404,7 @@ class MainActivity : ComponentActivity() {
                             co.oto.music.ui.screens.devices.ControllingPill(
                                 Modifier
                                     .align(Alignment.BottomStart)
-                                    .padding(start = miniPill.start)
+                                    .padding(start = miniPill.start.coerceAtLeast(0.dp))
                                     .offset { androidx.compose.ui.unit.IntOffset(0, -steerPillLift.value.roundToPx()) },
                             )
                         }
@@ -1414,8 +1418,11 @@ class MainActivity : ComponentActivity() {
 
                     HomeUpdatePrompt(currentRoute = currentRoute)
 
-                    // holding the id card on the Mochy page opens this, the card flies into it
+                    // holding the id card on the Oto page opens this, the card flies into it
                     co.oto.music.ui.screens.profiles.ProfileSheetHost(profileSheet)
+
+                    // tapping the top-bar profile icon expands this anchored popup out of the avatar
+                    co.oto.music.ui.screens.profiles.ProfileQuickPopupHost(profileQuickPopup)
 
                     sharedSong?.let { song ->
                         playerConnection?.let {
@@ -1816,9 +1823,9 @@ val LocalDetailAccentColor = staticCompositionLocalOf<androidx.compose.runtime.M
 // how far open the player is when its status bar starts sliding away
 private const val StatusBarLeavesAt = 0.82f
 
-// with the status bar hidden android 9 to 14 paints a notched phone's camera strip black unless the window may draw there
+// with the status bar hidden android 9 to 14 paints a notched phone's camera strip black unless the window may draw there; android 15+ enforces ALWAYS for edge-to-edge and rejects SHORT_EDGES/DEFAULT
 private fun android.view.Window.drawUnderCutout(on: Boolean) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || Build.VERSION.SDK_INT >= 35) return
     val mode = if (on) {
         WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
     } else {

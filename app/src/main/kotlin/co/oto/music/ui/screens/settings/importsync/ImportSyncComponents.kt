@@ -50,7 +50,7 @@ import co.oto.music.ui.component.DefaultDialog
 import co.oto.music.utils.rememberPreference
 import co.oto.music.viewmodels.ImportSyncViewModel
 import co.oto.music.viewmodels.PendingImport
-import com.music.innertube.utils.parseCookieString
+import com.music.innertube.utils.hasYouTubeAuthCookie
 
 const val ImportSyncRoute = "import_sync"
 const val ImportProvidersRoute = "import_providers"
@@ -61,7 +61,7 @@ const val YouTubeSyncRoute = "youtube_sync"
 @Composable
 fun rememberYouTubeSignedIn(): Boolean {
     val cookie by rememberPreference(InnerTubeCookieKey, "")
-    return remember(cookie) { runCatching { "SAPISID" in parseCookieString(cookie) }.getOrDefault(false) }
+    return remember(cookie) { runCatching { hasYouTubeAuthCookie(cookie) }.getOrDefault(false) }
 }
 
 /** same surface as a grouped settings card, for content that isn't a list of rows */

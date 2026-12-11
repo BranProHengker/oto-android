@@ -72,7 +72,7 @@ internal fun ShareLyricReadings(session: SongShareSession) {
         val switch = withContext(Dispatchers.Default) { romanizeSwitchFor(lines) }
         // romanised to start with when the lyrics page romanises this language
         if (!session.readingChoiceTouched) {
-            session.readingChoice = session.readingChoice.copy(romanize = switch != null && context.dataStore.get(switch, true))
+            session.readingChoice = session.readingChoice.copy(romanize = switch != null && context.dataStore.get(switch, co.oto.music.constants.defaultRomanize(switch)))
         }
         val found = HashMap<LyricsEntry, LineReading>()
         val hangul = context.dataStore.get(co.oto.music.constants.LyricsReadingScriptKey, co.oto.music.constants.defaultReadingScript()) == "hangul"

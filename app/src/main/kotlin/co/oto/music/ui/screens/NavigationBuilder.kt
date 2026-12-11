@@ -90,6 +90,7 @@ import co.oto.music.ui.component.ContainerOpenDamping
 import co.oto.music.ui.component.ContainerOpenStiffness
 import co.oto.music.ui.component.LocalNavAnimatedContentScope
 import co.oto.music.ui.component.NavigationTitle
+import co.oto.music.ui.component.containerTransformTarget
 import co.oto.music.ui.screens.artist.ArtistAlbumsScreen
 import co.oto.music.ui.screens.artist.ArtistItemsScreen
 import co.oto.music.ui.screens.artist.ArtistScreen
@@ -162,6 +163,78 @@ private fun NavGraphBuilder.coverSourceComposable(
 ) { entry ->
     CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
         content(entry)
+    }
+}
+
+private fun resolvedSettingsGridRoute(entry: androidx.navigation.NavBackStackEntry): String? {
+    val route = entry.destination.route ?: return null
+    if (route == co.oto.music.ui.screens.settings.modules.ModulePageRoutePattern) {
+        val id = entry.arguments?.getString("id") ?: return null
+        val page = entry.arguments?.getString("page") ?: return null
+        return co.oto.music.ui.screens.settings.modules.modulePageRoute(id, page)
+    }
+    return route
+}
+
+// a settings page that expands out of its grid card when opened from the Settings grid redesign, while keeping normal transitions from list view, search, recommendations, or nested links
+private fun NavGraphBuilder.settingsGridComposable(
+    route: String,
+    arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
+    exitTransition: (androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.ExitTransition?)? = null,
+    popEnterTransition: (androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> androidx.compose.animation.EnterTransition?)? = null,
+    content: @Composable androidx.compose.animation.AnimatedContentScope.(androidx.navigation.NavBackStackEntry) -> Unit,
+) = composable(
+    route = route,
+    arguments = arguments,
+    enterTransition = {
+        val fromGrid = initialState.destination.route == co.oto.music.ui.screens.settings.SettingsListRoute &&
+            co.oto.music.ui.screens.settings.SettingsGridTransition.claimForEntry(
+                targetState,
+                resolvedSettingsGridRoute(targetState),
+            )
+        if (fromGrid) fadeIn(tween(260)) else null
+    },
+    exitTransition = exitTransition,
+    popEnterTransition = popEnterTransition,
+    popExitTransition = {
+        val toSettingsGrid = targetState.destination.route == co.oto.music.ui.screens.settings.SettingsListRoute &&
+            co.oto.music.ui.screens.settings.SettingsGridTransition.keyForEntry(initialState.id) != null
+        if (toSettingsGrid) {
+            scaleOut(
+                animationSpec = tween(260),
+                targetScale = 0.82f,
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.22f),
+            ) + fadeOut(tween(180))
+        } else {
+            null
+        }
+    },
+) { entry ->
+    val resolved = resolvedSettingsGridRoute(entry)
+    val gridTransformKey = remember(entry.id, resolved) {
+        co.oto.music.ui.screens.settings.SettingsGridTransition.claimForEntry(entry, resolved)
+        co.oto.music.ui.screens.settings.SettingsGridTransition.keyForEntry(entry.id)
+    }
+    val customBg = co.oto.music.modules.skin.ActiveSkin.appBackground?.let { bg ->
+        bg.background.screens.isEmpty() || route in bg.background.screens || "settings" in bg.background.screens
+    } == true
+    CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
+        if (gridTransformKey != null) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier
+                    .fillMaxSize()
+                    .containerTransformTarget(
+                        key = gridTransformKey,
+                        sourceCornerRadius = co.oto.music.ui.screens.settings.SettingsGridCardCornerRadius,
+                        requireSource = true,
+                    )
+                    .background(if (customBg) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.Color.Black),
+            ) {
+                content(entry)
+            }
+        } else {
+            content(entry)
+        }
     }
 }
 
@@ -402,25 +475,44 @@ fun NavGraphBuilder.navigationBuilder(
         co.oto.music.ui.screens.settings.PlaybackDiagnosticsScreen(navController = navController)
     }
 
-    composable(co.oto.music.ui.screens.settings.SettingsListRoute) {
+    composable(
+        route = co.oto.music.ui.screens.settings.SettingsListRoute,
+        // in Grid view, opening a category card sinks settings back and dims it just like Home when opening an album/playlist; list view keeps normal navigation
+        exitTransition = {
+            if (co.oto.music.ui.screens.settings.SettingsGridTransition.claimForEntry(targetState, resolvedSettingsGridRoute(targetState))) {
+                scaleOut(HomeRecedeSpring, targetScale = 0.92f) + fadeOut(HomeRecedeSpring, targetAlpha = 0.45f)
+            } else {
+                null
+            }
+        },
+        popEnterTransition = {
+            if (co.oto.music.ui.screens.settings.SettingsGridTransition.keyForEntry(initialState.id) != null) {
+                scaleIn(HomeReturnEase, initialScale = 0.92f) + fadeIn(HomeReturnEase, initialAlpha = 0.45f)
+            } else {
+                null
+            }
+        },
+    ) {
         // on a wide screen the list itself stays at the left (MainActivity), so this side waits for a pick
         if (co.oto.music.ui.utils.isWideLayout()) {
             co.oto.music.ui.screens.settings.SettingsPanePlaceholder()
         } else {
-            co.oto.music.ui.screens.settings.OtoSettingsScreen(navController = navController)
+            CompositionLocalProvider(LocalNavAnimatedContentScope provides this) {
+                co.oto.music.ui.screens.settings.OtoSettingsScreen(navController = navController)
+            }
         }
     }
 
     // app behaviour kept general's route, so old links and search results still land on it
-    composable("general_settings") {
+    settingsGridComposable("general_settings") {
         co.oto.music.ui.screens.settings.AppBehaviourSettingsScreen(navController = navController)
     }
 
-    composable(co.oto.music.ui.screens.settings.PlaybackSettingsRoute) {
+    settingsGridComposable(co.oto.music.ui.screens.settings.PlaybackSettingsRoute) {
         co.oto.music.ui.screens.settings.PlaybackSettingsScreen(navController = navController)
     }
 
-    composable(co.oto.music.ui.screens.settings.NowPlayingSettingsRoute) {
+    settingsGridComposable(co.oto.music.ui.screens.settings.NowPlayingSettingsRoute) {
         co.oto.music.ui.screens.settings.NowPlayingSettingsScreen(navController = navController)
     }
 
@@ -435,7 +527,7 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-    composable(co.oto.music.ui.screens.settings.integrations.IntegrationsRoute) {
+    settingsGridComposable(co.oto.music.ui.screens.settings.integrations.IntegrationsRoute) {
         co.oto.music.ui.screens.settings.integrations.IntegrationsScreen(navController = navController)
     }
 
@@ -488,7 +580,7 @@ fun NavGraphBuilder.navigationBuilder(
         co.oto.music.ui.screens.settings.devspace.DevPlaygroundScreen(navController = navController)
     }
 
-    composable(co.oto.music.ui.screens.settings.storage.StorageRoute) {
+    settingsGridComposable(co.oto.music.ui.screens.settings.storage.StorageRoute) {
         co.oto.music.ui.screens.settings.storage.StorageScreen(navController = navController)
     }
 
@@ -545,11 +637,11 @@ fun NavGraphBuilder.navigationBuilder(
         co.oto.music.ui.screens.gesture.GestureScreen(navController = navController)
     }
 
-    composable("customisation_settings") {
+    settingsGridComposable("customisation_settings") {
         co.oto.music.ui.screens.gesture.CustomisationScreen(navController = navController)
     }
 
-    composable("audio_lab") {
+    settingsGridComposable("audio_lab") {
         co.oto.music.ui.screens.audiolab.AudioLabScreen(navController = navController)
     }
 
@@ -581,7 +673,7 @@ fun NavGraphBuilder.navigationBuilder(
         co.oto.music.ui.screens.audiolab.AudioPassScreen(navController = navController)
     }
 
-    composable(co.oto.music.ui.screens.settings.modules.ModulesRoute) {
+    settingsGridComposable(co.oto.music.ui.screens.settings.modules.ModulesRoute) {
         co.oto.music.ui.screens.settings.modules.ModulesScreen(navController = navController)
     }
     composable(
@@ -594,7 +686,7 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-    composable(
+    settingsGridComposable(
         route = co.oto.music.ui.screens.settings.modules.ModulePageRoutePattern,
         arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("page") { type = NavType.StringType }),
     ) { entry ->

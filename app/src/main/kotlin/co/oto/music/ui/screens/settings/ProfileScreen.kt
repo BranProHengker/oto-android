@@ -1,27 +1,19 @@
-// ProfileScreen.kt
-//
-// The Oto page. A dark header holds the profile ID card over a dot grid, with a giant OTO
-// column sliding up the right edge. Pull the header down and it fills the screen, the card flips to
-// a scratch-off barcode, and scratching it opens the month's recap (ui/screens/recap) - which hands
-// back to this header when it's done. Below: listening time (into Stats), version, settings.
+// the mochy page, a dark header holds the profile id card over a dot grid with a giant mochy column sliding up the right edge, pull the header down and it fills the screen and the card flips to a scratch off barcode that opens the month's recap, and below are listening time, version and settings
 
 package co.oto.music.ui.screens.settings
 
 import co.oto.music.ui.component.BlurEffectCache
 import co.oto.music.ui.component.rememberDeviceTilt
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -56,8 +48,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,6 +68,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -87,6 +78,7 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -111,10 +103,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -144,9 +139,9 @@ import co.oto.music.ui.component.BlurDirection
 import co.oto.music.ui.component.GlassState
 import co.oto.music.ui.component.HomeContentInset
 import co.oto.music.ui.component.LocalZoomOutOverlayState
-import co.oto.music.ui.component.OdometerNumber
 import co.oto.music.ui.component.ProgressiveGlassBackground
 import co.oto.music.ui.component.glassRoot
+import co.oto.music.ui.screens.donate.showSupportSheet
 import co.oto.music.ui.screens.profile.ProfileMorphHost
 import co.oto.music.ui.screens.profile.rememberProfileMorphState
 import co.oto.music.ui.screens.profiles.CardLook
@@ -155,9 +150,6 @@ import co.oto.music.ui.screens.profile.zoomsAwayFor
 import co.oto.music.ui.screens.recap.DateLong
 import co.oto.music.ui.screens.recap.Emphasized
 import co.oto.music.ui.screens.recap.GiantTextState
-import co.oto.music.ui.screens.recap.HeaderDots
-import co.oto.music.ui.screens.recap.HeaderGrey
-import co.oto.music.ui.screens.recap.HeaderText
 import co.oto.music.ui.screens.recap.IdCardBack
 import co.oto.music.ui.screens.recap.RecapAnchors
 import co.oto.music.ui.screens.recap.RecapAvailability
@@ -180,14 +172,16 @@ import co.oto.music.ui.screens.recap.rememberRecapTime
 import co.oto.music.core.updater.DiscordUrl
 import co.oto.music.ui.screens.settings.devspace.DevAvatar
 import co.oto.music.ui.screens.settings.devspace.DevPeople
+import co.oto.music.ui.screens.settings.devspace.DevPlaygroundRoute
 import co.oto.music.ui.screens.settings.devspace.openDevUrl
 import co.oto.music.ui.screens.setup.onboarding.IdCardAspect
 import co.oto.music.ui.screens.setup.onboarding.ProfileIdCard
-import co.oto.music.ui.screens.update.UpdateHeadline
 import co.oto.music.ui.screens.update.rememberUpdateState
 import co.oto.music.ui.screens.update.showAboutSheet
 import co.oto.music.ui.screens.update.showUpdateSheet
+import co.oto.music.ui.theme.CircleShape
 import co.oto.music.ui.theme.InterFontFamily
+import co.oto.music.ui.theme.RoundedCornerShape
 import co.oto.music.ui.utils.stableSystemBars
 import co.oto.music.utils.rememberPreference
 import co.oto.music.viewmodels.UserProfileViewModel
@@ -197,6 +191,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -237,7 +233,11 @@ private object OtoGreeting {
 /** Where the header is in its pull-down / scratch / recap life. */
 private enum class HeaderStage { Collapsed, Pulling, Expanding, Expanded, Scanning, Invalid, Story }
 
-private val PageCard = Color(0xFF0F0F0F)
+private val PageCard = Color(0xFF131313)
+private val HeaderSurfaceDark = Color(0xFF0A0A0A)
+private val HeaderSurfaceDots = Color(0xFF161616)
+private val HeaderSurfaceText = Color(0xFF121212)
+private val CardDateShort: DateTimeFormatter = DateTimeFormatter.ofPattern("MM/dd/yy")
 
 @Composable
 fun ProfileScreen(navController: NavController) {
@@ -253,6 +253,7 @@ fun ProfileScreen(navController: NavController) {
     val statusBarTop = WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding()
     val topPx = with(density) { statusBarTop.toPx() }
     val cornerPx = with(density) { 26.dp.toPx() }
+    val sheetCornerPx = with(density) { SheetCornerDp.toPx() }
 
     val (localUsername) = rememberPreference(UsernameKey, "")
     val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
@@ -288,12 +289,13 @@ fun ProfileScreen(navController: NavController) {
     val cardNumber = cardNumberPref.ifBlank { "00000000000" }
     val joinedDate = if (joinedEpochDay >= 0L) LocalDate.ofEpochDay(joinedEpochDay) else LocalDate.now()
     val joinedText = stringResource(R.string.profile_joined_at, joinedDate.format(DateLong))
+    val cardJoinedText = joinedDate.format(CardDateShort)
     val photo: Any? = profilePicUri.takeIf { it.isNotBlank() }?.let { if (it.contains("://")) it else "file://$it" }
 
     // keep the morphing card's look current if Edit Profile changes the active profile while the sheet is open
-    LaunchedEffect(profileSheet.isOpen, accountName, photo, cardNumber, joinedText) {
+    LaunchedEffect(profileSheet.isOpen, accountName, photo, cardNumber, cardJoinedText) {
         if (profileSheet.isOpen) {
-            profileSheet.updateLook(CardLook(accountName, photo, cardNumber, joinedText))
+            profileSheet.updateLook(CardLook(accountName, photo, cardNumber, cardJoinedText))
         }
     }
 
@@ -325,7 +327,7 @@ fun ProfileScreen(navController: NavController) {
     val time = rememberRecapTime(running = !storyCovering, held = { profile.holdsPage || obscured.value })
     val measurer = rememberTextMeasurer()
     val giant = remember {
-        GiantTextState("OTO", filledRows = 0..0).apply { color = { lerp(HeaderText, StoryTextDark, expand) } }
+        GiantTextState("MOCHY", filledRows = 0..0).apply { color = { lerp(HeaderSurfaceText, StoryTextDark, expand) } }
     }
 
     // whether there's a recap waiting, so the pull hint can say so now and then
@@ -462,7 +464,7 @@ fun ProfileScreen(navController: NavController) {
     val glassState = remember { GlassState() }
     val bottomBarInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
-    // the Oto page, and over it the profile page when the card has been tapped
+    // the Mochy page, and over it the profile page when the card has been tapped
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         BoxWithConstraints(
             modifier = Modifier
@@ -481,8 +483,7 @@ fun ProfileScreen(navController: NavController) {
         ) {
             val viewportH = constraints.maxHeight.toFloat()
             val inset = with(density) { HomeContentInset.toPx() }
-            // on its side the header is the left pane, the card as big as fits between the logo and the bottom bar
-            // upright on a tablet the id card stops at 380dp instead of stretching across the screen
+            // on its side the header is the left pane with the card as big as fits between the logo and the bottom bar, and upright on a tablet the id card stops at 380dp instead of stretching across the screen
             val maxCardW = with(density) { 380.dp.toPx() }
             val paneW = if (landscape) constraints.maxWidth * LandscapePaneShare else constraints.maxWidth.toFloat()
             val landscapeTop = topPx + with(density) { LandscapeCardTop.toPx() }
@@ -543,13 +544,15 @@ fun ProfileScreen(navController: NavController) {
                         .fillMaxSize()
                         .nestedScroll(pullConnection),
                     scroll = Modifier.verticalScroll(scrollState, enabled = stage == HeaderStage.Collapsed || stage == HeaderStage.Pulling),
+                    sheetOverlapPx = { if (landscape) 0 else (sheetCornerPx * (1f - expand)).roundToInt() },
                     header = {
                     // header: grows to the viewport as it's pulled
                     Box(
                         modifier = Modifier
                             .then(if (landscape) Modifier.width(with(density) { paneW.toDp() }) else Modifier.fillMaxWidth())
                             .layout { measurable, constraints ->
-                                val h = lerpF(collapsedH, viewportH, expand).roundToInt()
+                                val baseH = if (landscape) collapsedH else collapsedH + sheetCornerPx
+                                val h = lerpF(baseH, viewportH, expand).roundToInt()
                                 val p = measurable.measure(Constraints.fixed(constraints.maxWidth, h))
                                 layout(constraints.maxWidth, h) { p.place(0, 0) }
                             }
@@ -590,25 +593,11 @@ fun ProfileScreen(navController: NavController) {
                                     expand = (1f + dy.coerceAtMost(0f) / pullRange * 0.8f).coerceIn(0.4f, 1f)
                                 }
                             }
-                            .then(if (landscape) Modifier.clipEndRounded(cornerPx) else Modifier.clipBottomRounded { cornerPx * (1f - expand) })
-                            .drawBehind { drawRect(lerp(HeaderGrey, StoryDark, expand)) }
+                            .then(if (landscape) Modifier.clipEndRounded(cornerPx) else Modifier)
+                            .drawBehind { drawRect(lerp(HeaderSurfaceDark, StoryDark, expand)) }
                             .giantText(giant, time, measurer, centerY = { windowHeight / 2f - rootOnScreen.y })
-                            .recapDots(color = { lerp(HeaderDots, StoryDots, expand) }),
+                            .recapDots(color = { lerp(HeaderSurfaceDots, StoryDots, expand) }),
                     ) {
-                        // greeting (in the header; its scrolled-away twin lives in the top bar); on its side it heads the cards at the right
-                        if (!landscape) Text(
-                            text = stringResource(R.string.profile_greeting_format, stringResource(OtoGreeting.currentRes), accountName.ifBlank { stringResource(R.string.profile_greeting_fallback) }),
-                            style = PageTitle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .padding(start = HomeContentInset, end = HomeContentInset, top = statusBarTop + 80.dp)
-                                .graphicsLayer {
-                                    alpha = ((1f - expand * 3f) * (1f - collapseProgress * 1.6f)).coerceIn(0f, 1f) * contentIn.value
-                                    translationY = (1f - contentIn.value) * 24.dp.toPx()
-                                },
-                        )
-
                         // the card: tilts with the finger, drifts a little on its own, flips to the barcode
                         val showBack by remember { derivedStateOf { flip.value >= 0.5f } }
                         val coatingGone by remember(scratch) { derivedStateOf { scratch.dissolve.value >= 1f } }
@@ -640,8 +629,7 @@ fun ProfileScreen(navController: NavController) {
                                     cardOnScreen = Rect(p, Size(coords.size.width.toFloat(), coords.size.height.toFloat()))
                                 }
                                 .graphicsLayer {
-                                    // under the profile page the card holds still (no frames for nobody),
-                                    // and it eases back into leaning as the page closes over it again
+                                    // under the profile page the card holds still so no frames are spent for nobody, and it eases back into leaning as the page closes over it again
                                     val follow = profile.cardFollow.value
                                     var leanX = profile.heldTiltX
                                     var leanY = profile.heldTiltY
@@ -680,7 +668,7 @@ fun ProfileScreen(navController: NavController) {
                                         profileSheet.open(
                                             popup = zoomOutState,
                                             from = from,
-                                            look = CardLook(accountName, photo, cardNumber, joinedText),
+                                            look = CardLook(accountName, photo, cardNumber, cardJoinedText),
                                             tiltX = profile.cardTiltX,
                                             tiltY = profile.cardTiltY,
                                             pressScale = cardPressScale,
@@ -698,12 +686,12 @@ fun ProfileScreen(navController: NavController) {
                                     username = accountName,
                                     photo = photo,
                                     cardNumber = cardNumber,
-                                    joinedText = joinedText,
-                                    showIdCardOf = true,
+                                    joinedText = cardJoinedText,
+                                    showIdCardOf = false,
                                     anchors = profile.card,
                                     partsAlpha = { if (profile.coversCard) 0f else 1f },
                                     marqueeRunning = { !profile.holdsPage && !profileSheet.isOpen && !obscured.value },
-                                    showEditHint = true,
+                                    showEditHint = false,
                                     pressed = { cardPressed && stage == HeaderStage.Collapsed && !profileSheet.isOpen },
                                 )
                             } else {
@@ -724,8 +712,7 @@ fun ProfileScreen(navController: NavController) {
                             }
                         }
 
-                        // pull hint: a chevron that, with a recap waiting, turns into words now and then; on its side
-                        // there's nothing to pull, so a tap turns the phone upright and opens the recap
+                        // pull hint, a chevron that turns into words now and then when a recap is waiting, and on its side there's nothing to pull so a tap turns the phone upright and opens the recap
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -813,9 +800,19 @@ fun ProfileScreen(navController: NavController) {
 
                     },
                     content = {
-                    // ---- everything under the header (beside it, on its side) ----
+                    // ---- curved black sheet rising over the dot-grid header (or right pane in landscape) ----
+                    val sheetModifier = if (landscape) {
+                        Modifier
+                            .fillMaxWidth()
+                            .background(Color.Black)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(topStart = SheetCornerDp, topEnd = SheetCornerDp))
+                            .background(Color.Black)
+                    }
                     Column(
-                        modifier = Modifier
+                        modifier = sheetModifier
                             .padding(horizontal = 20.dp)
                             .graphicsLayer {
                                 alpha = contentIn.value * (1f - expand * 2f).coerceIn(0f, 1f)
@@ -831,29 +828,66 @@ fun ProfileScreen(navController: NavController) {
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.graphicsLayer { alpha = 1f - collapseProgress },
                             )
+                            Spacer(Modifier.height(18.dp))
+                        } else {
+                            Spacer(Modifier.height(26.dp))
                         }
-                        Spacer(Modifier.height(24.dp))
-                        ListeningTimeCard(totalListeningMs, onViewStats = { navController.navigate("stats") })
-                        Spacer(Modifier.height(16.dp))
+
+                        val openDevSpace: (Int) -> Unit = { personIndex ->
+                            zoomOutState.dismissAll()
+                            navController.navigate("developer_space?person=$personIndex")
+                        }
                         val hasUpdate = updateState is co.oto.music.core.updater.UpdateState.Available
-                        VersionCard(
-                            updateHeadline = if (hasUpdate) UpdateHeadline else null,
-                            onCardClick = { zoomOutState.showUpdateSheet(updateState) },
-                            onPillClick = {
-                                if (hasUpdate) {
-                                    zoomOutState.showUpdateSheet(updateState)
-                                } else {
-                                    zoomOutState.showAboutSheet()
-                                }
-                            },
-                        )
-                        if (DiscordUrl.isNotBlank()) {
-                            Spacer(Modifier.height(16.dp))
-                            DiscordCard(onClick = { context.openDevUrl(DiscordUrl) })
+
+                        SectionHeading(stringResource(R.string.profile_section_what_to_do))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            ActionTile(
+                                iconRes = R.drawable.settings,
+                                label = stringResource(R.string.profile_open_settings),
+                                onClick = { navController.navigate("oto_settings") },
+                                modifier = Modifier.weight(1f),
+                            )
+                            ActionTile(
+                                iconRes = R.drawable.stats,
+                                label = stringResource(R.string.profile_listening_stats),
+                                onClick = { navController.navigate("stats") },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                        Spacer(Modifier.height(28.dp))
-                        Text(stringResource(R.string.profile_settings_title), style = PageTitle.copy(fontSize = 15.sp), modifier = Modifier.padding(start = 2.dp, bottom = 10.dp))
-                        OpenSettingsRow(onClick = { navController.navigate("oto_settings") })
+
+                        Spacer(Modifier.height(26.dp))
+                        SectionHeading(stringResource(R.string.profile_section_mochy_stuff))
+                        VersionCard(
+                            hasUpdate = hasUpdate,
+                            onCardClick = { zoomOutState.showUpdateSheet(updateState, onOpenDevSpace = openDevSpace) },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        MascotBannerCard(
+                            mascotRes = R.drawable.oto_discord,
+                            eyebrow = stringResource(R.string.profile_join_bar_eyebrow),
+                            title = stringResource(R.string.profile_join_bar_title),
+                            contentDescription = stringResource(R.string.profile_discord_cd),
+                            onClick = { context.openDevUrl(DiscordUrl) },
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        DeveloperCard(onClick = { zoomOutState.showAboutSheet(onOpenDevSpace = openDevSpace) })
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            SupportTile(
+                                onClick = { zoomOutState.showSupportSheet() },
+                                modifier = Modifier.weight(1f),
+                            )
+                            PlaygroundTile(
+                                onClick = { navController.navigate(DevPlaygroundRoute) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         Spacer(Modifier.height(180.dp))
                     }
                     },
@@ -899,36 +933,51 @@ fun ProfileScreen(navController: NavController) {
                 }
             }
 
-            // ---- logo, and the greeting sliding into the bar beside it ----
-            Icon(
-                painter = painterResource(R.drawable.ic_oto_mark),
-                contentDescription = "Oto",
-                tint = Color.White,
-                modifier = Modifier
-                    .padding(start = HomeContentInset, top = statusBarTop + TopBarLogoTop)
-                    .size(width = 31.dp, height = 34.dp)
-                    .graphicsLayer {
-                        val k = 1f - collapseProgress * 0.18f
-                        scaleX = k
-                        scaleY = k
-                        transformOrigin = TransformOrigin(0f, 0.5f)
-                    },
-            )
+            // ---- logo, and the greeting sliding into the bar beside it when scrolled ----
+            val showTopBarLogo by remember { derivedStateOf { landscape || collapseProgress > 0.01f } }
             val showTopBarGreeting by remember { derivedStateOf { collapseProgress > 0.01f } }
-            if (showTopBarGreeting) {
-                Text(
-                    text = stringResource(R.string.profile_greeting_format, stringResource(OtoGreeting.currentRes), accountName.ifBlank { stringResource(R.string.profile_greeting_fallback) }),
-                    style = PageTitle.copy(fontSize = 18.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            if (showTopBarLogo) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .padding(start = HomeContentInset + 40.dp, end = HomeContentInset, top = statusBarTop + 37.dp)
-                        .graphicsLayer {
-                            val p = ((collapseProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                            alpha = easeOutCubic(p)
-                            translationY = (1f - easeOutCubic(p)) * 12.dp.toPx()
-                        },
-                )
+                        .fillMaxWidth()
+                        .padding(start = HomeContentInset, end = HomeContentInset, top = statusBarTop + TopBarLogoTop),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_oto_mark),
+                        contentDescription = "Oto",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(width = 31.dp, height = 34.dp)
+                            .graphicsLayer {
+                                val k = 1f - collapseProgress * 0.18f
+                                scaleX = k
+                                scaleY = k
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                                alpha = if (landscape) 1f else easeOutCubic((collapseProgress * 1.8f).coerceIn(0f, 1f))
+                            },
+                    )
+                    if (showTopBarGreeting) {
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            text = stringResource(R.string.profile_greeting_format, stringResource(OtoGreeting.currentRes), accountName.ifBlank { stringResource(R.string.profile_greeting_fallback) }),
+                            style = PageTitle.copy(
+                                fontSize = 18.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .graphicsLayer {
+                                    val p = ((collapseProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                    alpha = easeOutCubic(p)
+                                    translationY = (1f - easeOutCubic(p)) * 12.dp.toPx()
+                                },
+                        )
+                    }
+                }
             }
         }
 
@@ -981,19 +1030,22 @@ fun ProfileScreen(navController: NavController) {
     }
 }
 
-private const val CardTopDp = 130f
+private const val CardTopDp = 34f
+private val SheetCornerDp = 32.dp
+private val CardCornerDp = 22.dp
 
 // on its side: the card's pane takes this share of the width, the card starts under the logo and keeps room under it for the hint
 private const val LandscapePaneShare = 0.46f
 private val LandscapeCardTop = 92.dp
 private val LandscapeHintRoom = 50.dp
 
-// upright the header and the cards scroll as one column; on its side the header stands still at the left and the cards scroll beside it
+// upright the header and the cards scroll as one column with the black sheet overlapping the header's bottom corners; on its side the header stands still at the left and the cards scroll beside it
 @Composable
 private fun ProfilePageLayout(
     landscape: Boolean,
     pageModifier: Modifier,
     scroll: Modifier,
+    sheetOverlapPx: () -> Int,
     header: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -1005,7 +1057,19 @@ private fun ProfilePageLayout(
     } else {
         Column(modifier = pageModifier.then(scroll)) {
             header()
-            content()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val p = measurable.measure(constraints)
+                        val overlap = sheetOverlapPx().coerceIn(0, p.height)
+                        layout(p.width, (p.height - overlap).coerceAtLeast(0)) {
+                            p.place(0, -overlap)
+                        }
+                    },
+            ) {
+                content()
+            }
         }
     }
 }
@@ -1026,18 +1090,8 @@ private data class OverhangRoundedShape(val radius: Float, val overhangStart: Bo
 /** The logo's top below the status bar: Settings and Library centre a 32dp mark in a 62dp block 18dp down. */
 private val TopBarLogoTop = 32.dp
 
-/** Inner padding every card on this page shares. */
-private val CardPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp)
-
-/** The collapsed header: inset, logo, greeting, the card, and room for the pull hint. */
-private fun collapsedHeaderPx(top: Float, cardH: Float, density: Float): Float = top + CardTopDp * density + cardH + 49f * density
-
-/** Clips to the bounds with only the bottom corners rounded, by a radius that can change every frame. */
-private fun Modifier.clipBottomRounded(radius: () -> Float): Modifier = graphicsLayer {
-    val r = radius()
-    clip = r > 0.5f
-    if (clip) shape = OverhangRoundedShape(r, overhangStart = false)
-}
+/** The collapsed header: inset, card, and room for the pull chevron. */
+private fun collapsedHeaderPx(top: Float, cardH: Float, density: Float): Float = top + CardTopDp * density + cardH + 58f * density
 
 private val PageTitleCache = co.oto.music.ui.theme.headingTextStyle(
     TextStyle(fontWeight = FontWeight.Bold, fontSize = 23.sp, letterSpacing = (-0.6).sp, color = Color.White),
@@ -1053,169 +1107,314 @@ internal fun figureSp(dp: Float): TextUnit = with(LocalDensity.current) { dp.dp.
 /** How much the cards' figures grow or shrink from the design's 360dp-wide phone, by the width they actually get. */
 private fun widthScale(cardWidthDp: Float): Float = (cardWidthDp / 320f).coerceIn(0.72f, 1.2f)
 
+/** Lightweight draw-phase tactile press scale so every card responds crisply without relayout or recomposition churn. */
 @Composable
-private fun ListeningTimeCard(totalMs: Long, onViewStats: () -> Unit) {
-    val totalMinutes = (totalMs / 60_000L).coerceAtLeast(0L)
-    val hours = totalMinutes / 60
+private fun Modifier.tactilePressScale(interactionSource: MutableInteractionSource): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.972f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 620f),
+        label = "cardPressScale",
+    )
+    return graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+@Composable
+private fun SectionHeading(text: String) {
+    Text(
+        text = text,
+        style = TextStyle(
+            fontFamily = InterFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 20.sp,
+            letterSpacing = (-0.5).sp,
+            color = Color(0xFFD6D6D6),
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = 2.dp, bottom = 14.dp),
+    )
+}
+
+@Composable
+private fun ActionTile(
+    iconRes: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+        verticalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .height(114.dp)
+            .tactilePressScale(interaction)
+            .clip(RoundedCornerShape(CardCornerDp))
             .background(PageCard)
-            .clickable(onClick = onViewStats)
-            .padding(CardPadding),
+            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 18.dp),
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // long hour counts ("1234h") shrink the figures a step so the label keeps its room
-            val k = widthScale(maxWidth.value + 40f) * if (hours >= 1000) 0.8f else if (hours >= 100) 0.9f else 1f
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TimeValue(hours.toString(), stringResource(R.string.profile_unit_hour_short), k)
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = (14 * k).dp)
-                        .width(1.dp)
-                        .height((34 * k).dp)
-                        .background(Color.White.copy(alpha = 0.4f)),
-                )
-                TimeValue((totalMinutes % 60).toString(), stringResource(R.string.profile_unit_minute_short), k)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    stringResource(R.string.profile_total_listening_time),
-                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, lineHeight = 18.sp, color = Color(0xFF8A8A8A), textAlign = TextAlign.End),
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF474747)))
-        Spacer(Modifier.height(12.dp))
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = Color(0xFFD8D8D8),
+            modifier = Modifier.size(24.dp),
+        )
         Text(
-            stringResource(R.string.profile_view_stats),
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color(0xFF8A8A8A)),
+            text = label,
+            style = TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp,
+                letterSpacing = (-0.3).sp,
+                color = Color(0xFFEAEAEA),
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-private fun TimeValue(value: String, unit: String, k: Float) {
-    Row(verticalAlignment = Alignment.Bottom) {
-        OdometerNumber(
-            value = value,
-            fontSize = figureSp(44f * k),
-            fontWeight = FontWeight.Bold,
-            fontFamily = InterFontFamily,
-            color = Color.White,
-            letterSpacing = (-2).sp,
+private fun MascotBannerCard(
+    mascotRes: Int,
+    title: String,
+    onClick: () -> Unit,
+    eyebrow: String? = null,
+    contentDescription: String? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(94.dp)
+            .tactilePressScale(interaction)
+            .clip(RoundedCornerShape(CardCornerDp))
+            .background(PageCard)
+            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
+            .padding(start = 16.dp, end = 20.dp),
+    ) {
+        Image(
+            painter = rememberResourcePainter(mascotRes),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.Bottom)
+                .padding(top = 8.dp)
+                .fillMaxHeight()
+                .width(86.dp),
         )
-        Text(
-            unit,
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(18f * k), color = Color.White),
-            modifier = Modifier.padding(start = 1.dp, bottom = (6 * k).dp),
-        )
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            if (eyebrow != null) {
+                Text(
+                    text = eyebrow,
+                    style = TextStyle(
+                        fontFamily = InterFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        letterSpacing = (-0.2).sp,
+                        color = Color(0xFF8E8E8E),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+            }
+            Text(
+                text = title,
+                style = TextStyle(
+                    fontFamily = InterFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    lineHeight = 25.sp,
+                    letterSpacing = (-0.6).sp,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
+}
+
+private data class VersionDisplay(
+    val major: String,
+    val headline: String,
+    val semver: String,
+)
+
+private fun parseVersionDisplay(raw: String): VersionDisplay {
+    val token = raw.substringBefore(' ').trim().ifEmpty { "10.0.0" }
+    val numeric = token.substringBefore('-')
+    // Front label uses only the single major integer (10, 11, 12...) plus release channel (Beta while in beta)
+    val major = numeric.substringBefore('.').ifBlank { token }
+    val channelRaw = token.substringAfter('-', "").trim().ifEmpty {
+        when {
+            raw.contains("alpha", ignoreCase = true) -> "Alpha"
+            raw.contains("rc", ignoreCase = true) -> "RC"
+            else -> "Beta"
+        }
+    }
+    val channel = channelRaw.replaceFirstChar { it.uppercase() }
+    return VersionDisplay(major = major, headline = "$major $channel", semver = numeric)
 }
 
 @Composable
 private fun VersionCard(
-    updateHeadline: String?,
+    hasUpdate: Boolean,
     onCardClick: () -> Unit,
-    onPillClick: () -> Unit,
 ) {
-    BoxWithConstraints {
+    val version = remember { parseVersionDisplay(BuildConfig.VERSION_NAME) }
+    val interaction = remember { MutableInteractionSource() }
+    val watermarkMeasurer = rememberTextMeasurer()
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .tactilePressScale(interaction)
+            .clip(RoundedCornerShape(CardCornerDp))
+            .background(PageCard)
+            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onCardClick)
+            .clipToBounds(),
+    ) {
         val k = widthScale(maxWidth.value)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        val watermarkSizeSp = figureSp(186f * k)
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(PageCard)
-                .clickable(onClick = onCardClick)
-                .padding(CardPadding),
+                .drawWithCache {
+                    // Unbounded giant major-version watermark sliced cleanly by the right & bottom card edges
+                    val layout = watermarkMeasurer.measure(
+                        text = version.major,
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.Black,
+                            fontSize = watermarkSizeSp,
+                            letterSpacing = (-10f * k).sp,
+                            color = Color.White.copy(alpha = 0.055f),
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        softWrap = false,
+                        maxLines = 1,
+                    )
+                    // Start the first digit just past "/x.y.z" so the trailing digit is cut off cleanly on the right
+                    val x = size.width * 0.56f
+                    // Place cap top just beneath the "version" row so the bottom clips cleanly past the card floor
+                    val y = size.height * 0.22f - layout.size.height * 0.15f
+                    onDrawBehind {
+                        drawText(layout, topLeft = Offset(x, y))
+                    }
+                }
+                .padding(horizontal = 22.dp, vertical = 20.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.profile_version_about_app), style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color(0xFF9A9A9A)))
-                Text(
-                    // "7.1.1 build#1093" -> "7.1.1"
-                    BuildConfig.VERSION_NAME.substringBefore(' '),
-                    style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = figureSp(44f * k), letterSpacing = (-2).sp, color = Color.White),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (updateHeadline != null) {
-                    Text(updateHeadline, style = TextStyle(fontFamily = InterFontFamily, fontSize = 12.sp, color = Color(0xFF88FF76)), maxLines = 2)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_oto_mark),
+                        contentDescription = null,
+                        tint = Color(0xFFA0A0A0),
+                        modifier = Modifier.size(width = 16.dp, height = 17.5.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.profile_version_label),
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            letterSpacing = (-0.2).sp,
+                            color = Color(0xFFA0A0A0),
+                        ),
+                    )
+                }
+                Spacer(Modifier.height(18.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = version.headline,
+                        style = TextStyle(
+                            fontFamily = InterFontFamily,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = figureSp(44f * k),
+                            lineHeight = figureSp(44f * k),
+                            letterSpacing = (-1.9).sp,
+                            color = Color.White,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "/${version.semver}",
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = figureSp(12.5f * k),
+                            letterSpacing = 0.4.sp,
+                            color = Color(0xFFB0B0B0),
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.alignByBaseline(),
+                    )
                 }
             }
-            Spacer(Modifier.width(10.dp))
-            VersionCapsule(update = updateHeadline != null, onAbout = onPillClick)
+            AnimatedVisibility(
+                visible = hasUpdate,
+                enter = scaleIn(
+                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f),
+                    initialScale = 0.35f,
+                ) + fadeIn(tween(durationMillis = 160)),
+                exit = scaleOut(
+                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+                    targetScale = 0.35f,
+                ) + fadeOut(tween(durationMillis = 120)),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 3.dp),
+            ) {
+                UpdatePill(onClick = onCardClick)
+            }
         }
     }
 }
 
-/**
- * The version card's capsule: "About app", or stringResource(R.string.profile_capsule_update) once one is out. The swap pops - the
- * capsule squashes and springs back past its size while the new word grows in on a bounce and
- * the width springs to fit it.
- */
 @Composable
-private fun VersionCapsule(update: Boolean, onAbout: () -> Unit) {
-    val shown = if (update) stringResource(R.string.profile_capsule_update) else stringResource(R.string.profile_capsule_about)
-
-    // the pop: a quick squash, then a spring that carries past full size and settles
-    val pop = remember { Animatable(1f) }
-    var popped by remember { mutableStateOf(false) }
-    LaunchedEffect(shown) {
-        // not on first showing - only when the label actually changes
-        if (!popped) {
-            popped = true
-            return@LaunchedEffect
-        }
-        pop.animateTo(0.86f, tween(durationMillis = 90, easing = FastOutSlowInEasing))
-        pop.animateTo(1f, spring(dampingRatio = 0.38f, stiffness = 520f))
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
+private fun UpdatePill(onClick: () -> Unit) {
+    val pillBg = Color(0xFF1F4D2A)
+    val pillFg = Color(0xFF6EF087)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = Modifier
-            .graphicsLayer {
-                scaleX = pop.value
-                scaleY = pop.value
-            }
             .clip(CircleShape)
-            .background(Color(0xFF4D4D4D))
-            .clickable(onClick = onAbout)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .background(pillBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
-        AnimatedContent(
-            targetState = shown,
-            transitionSpec = {
-                // the new word grows in on a bounce as the old one shrinks away
-                val enter = scaleIn(
-                    animationSpec = spring(dampingRatio = 0.45f, stiffness = 420f),
-                    initialScale = 0.35f,
-                ) + fadeIn(tween(durationMillis = 160))
-                val exit = scaleOut(
-                    animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
-                    targetScale = 0.35f,
-                ) + fadeOut(tween(durationMillis = 120))
-                // and the capsule's width springs to fit it, overshooting a touch
-                (enter togetherWith exit) using SizeTransform(clip = false) { _, _ ->
-                    spring(
-                        dampingRatio = 0.6f,
-                        stiffness = 380f,
-                        visibilityThreshold = IntSize.VisibilityThreshold,
-                    )
-                }
-            },
-            contentAlignment = Alignment.Center,
-            label = "versionCapsule",
-        ) { label ->
-            Text(
-                label,
-                style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White),
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+        Icon(
+            painter = painterResource(R.drawable.arrow_downward),
+            contentDescription = null,
+            tint = pillFg,
+            modifier = Modifier.size(13.dp),
+        )
+        Text(
+            text = stringResource(R.string.profile_capsule_update),
+            style = TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.5.sp,
+                color = pillFg,
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -1233,27 +1432,34 @@ private fun DeveloperCard(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .tactilePressScale(interaction)
+            .clip(RoundedCornerShape(CardCornerDp))
             .background(PageCard)
             .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        // room for every face at rest, 40% of a face apart; pressed they spill to the right
-        Box(Modifier.size(width = face + face * 0.4f * (DevPeople.size - 1), height = face)) {
+        // room for every face at rest, 42% of a face apart; pressed they fan out smoothly
+        Box(Modifier.size(width = face + face * 0.42f * (DevPeople.size - 1), height = face)) {
             DevPeople.forEachIndexed { i, person ->
                 DevAvatar(
                     person,
                     Modifier
                         .size(face)
-                        .graphicsLayer { translationX = i * face.toPx() * (0.4f + 0.35f * spread) }
+                        .graphicsLayer { translationX = i * face.toPx() * (0.42f + 0.32f * spread) }
                         .border(1.5.dp, PageCard, CircleShape),
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Text(
-            stringResource(R.string.profile_meet_dev_contributors),
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.6).sp, color = Color(0xFF9A9A9A)),
+            text = stringResource(R.string.profile_app_info_contributors),
+            style = TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                letterSpacing = (-0.4).sp,
+                color = Color.White,
+            ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -1262,59 +1468,135 @@ private fun DeveloperCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun DiscordCard(onClick: () -> Unit) {
-    val face = 30.dp
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+private fun SupportTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .height(112.dp)
+            .tactilePressScale(interaction)
+            .clip(RoundedCornerShape(CardCornerDp))
             .background(PageCard)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .drawWithCache {
+                val star = buildRoundedStarPath(
+                    center = Offset(size.width * 0.94f, size.height * 0.50f),
+                    outerRadius = size.height * 0.62f,
+                    innerRadius = size.height * 0.30f,
+                    rotationDeg = 12f,
+                )
+                onDrawBehind {
+                    drawPath(star, color = Color(0xFF3A3522))
+                }
+            }
+            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        Image(
-            painter = rememberResourcePainter(R.drawable.oto_discord),
-            contentDescription = stringResource(R.string.profile_discord_cd),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(face)
-                .clip(CircleShape)
-                .background(Color.White),
-        )
-        Spacer(Modifier.width(12.dp))
         Text(
-            stringResource(R.string.profile_join_discord),
-            style = TextStyle(fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = (-0.6).sp, color = Color.White),
-            maxLines = 1,
+            text = stringResource(R.string.profile_support_project),
+            style = TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                letterSpacing = (-0.3).sp,
+                color = Color(0xFFEAEAEA),
+            ),
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.align(Alignment.BottomStart),
         )
     }
 }
 
 @Composable
-private fun OpenSettingsRow(onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .clip(RoundedCornerShape(22.dp))
+private fun PlaygroundTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier
+            .height(112.dp)
+            .tactilePressScale(interaction)
+            .clip(RoundedCornerShape(CardCornerDp))
             .background(PageCard)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .drawWithCache {
+                val tri = buildRoundedPolygonPath(
+                    center = Offset(size.width * 0.88f, size.height * 0.24f),
+                    radius = size.height * 0.56f,
+                    sides = 3,
+                    rotationDeg = -22f,
+                    cornerRatio = 0.28f,
+                )
+                onDrawBehind {
+                    drawPath(tri, color = Color(0xFF282F37))
+                }
+            }
+            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
+            .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(Color(0xFFD9D9D9)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.settings), contentDescription = null, tint = Color(0xFF232323), modifier = Modifier.size(18.dp))
-        }
-        Text(stringResource(R.string.profile_open_settings), style = PageTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold))
+        Text(
+            text = stringResource(R.string.profile_developer_playground),
+            style = TextStyle(
+                fontFamily = InterFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                lineHeight = 19.sp,
+                letterSpacing = (-0.3).sp,
+                color = Color(0xFFEAEAEA),
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
     }
+}
+
+private fun buildRoundedStarPath(
+    center: Offset,
+    outerRadius: Float,
+    innerRadius: Float,
+    points: Int = 5,
+    rotationDeg: Float = 0f,
+    cornerRatio: Float = 0.26f,
+): Path {
+    val total = points * 2
+    val baseRad = rotationDeg * (PI / 180.0)
+    val verts = Array(total) { i ->
+        val r = if (i % 2 == 0) outerRadius else innerRadius
+        val angle = baseRad - PI / 2.0 + i * (PI / points)
+        Offset(center.x + (cos(angle) * r).toFloat(), center.y + (sin(angle) * r).toFloat())
+    }
+    return buildRoundedVertexPath(verts, cornerRatio)
+}
+
+private fun buildRoundedPolygonPath(
+    center: Offset,
+    radius: Float,
+    sides: Int,
+    rotationDeg: Float = 0f,
+    cornerRatio: Float = 0.28f,
+): Path {
+    val baseRad = rotationDeg * (PI / 180.0)
+    val verts = Array(sides) { i ->
+        val angle = baseRad - PI / 2.0 + i * (2.0 * PI / sides)
+        Offset(center.x + (cos(angle) * radius).toFloat(), center.y + (sin(angle) * radius).toFloat())
+    }
+    return buildRoundedVertexPath(verts, cornerRatio)
+}
+
+private fun buildRoundedVertexPath(verts: Array<Offset>, cornerRatio: Float): Path = Path().apply {
+    val n = verts.size
+    for (i in 0 until n) {
+        val prev = verts[(i - 1 + n) % n]
+        val curr = verts[i]
+        val next = verts[(i + 1) % n]
+        val pIn = Offset(curr.x + (prev.x - curr.x) * cornerRatio, curr.y + (prev.y - curr.y) * cornerRatio)
+        val pOut = Offset(curr.x + (next.x - curr.x) * cornerRatio, curr.y + (next.y - curr.y) * cornerRatio)
+        if (i == 0) moveTo(pIn.x, pIn.y) else lineTo(pIn.x, pIn.y)
+        quadraticTo(curr.x, curr.y, pOut.x, pOut.y)
+    }
+    close()
 }
