@@ -1727,7 +1727,19 @@ fun HomeScreen(
                                         rowSpacing = 6.dp,
                                         columnWidth = trackColumnWidth,
                                         key = { _, song -> song.id },
-                                        content = trackRow,
+                                        content = { _, song ->
+                                            HomeTrackRow(
+                                                thumbnailUrl = song.thumbnail,
+                                                songId = song.id,
+                                                title = song.title,
+                                                subtitle = song.artists.joinToString(", ") { it.name },
+                                                isActive = song.id == mediaMetadataState.value?.id,
+                                                isPlaying = isPlayingNow,
+                                                onClick = { playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata())) },
+                                                onLongClick = { showYtItemMenu(song) },
+                                                onMoreClick = { showYtItemMenu(song) },
+                                            )
+                                        },
                                     )
                                 }
                             }

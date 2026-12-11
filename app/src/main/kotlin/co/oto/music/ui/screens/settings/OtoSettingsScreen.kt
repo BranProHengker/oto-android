@@ -337,7 +337,7 @@ fun OtoSettingsScreen(navController: NavController, pane: SettingsPane? = null) 
                         label = "settingsViewMode",
                     ) { grid ->
                         if (grid) {
-                            SettingsGridView(
+                            SettingsGridContent(
                                 recommendations = recommendations,
                                 open = open,
                                 openFromGridCard = openFromGridCard,

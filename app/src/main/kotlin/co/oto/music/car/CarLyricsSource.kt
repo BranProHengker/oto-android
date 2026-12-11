@@ -37,6 +37,35 @@ data class CarLyricLines(
             (next == null || next.time - position > BreakBeforeLineMs)
     }
 
+    // how long until the displayed line or break state can next change, letting island and car lyrics sleep between lines instead of polling at 11 hz
+    fun nextChangeInMs(positionMs: Long, speed: Float, minMs: Long = 90L, maxMs: Long = 1_500L): Long {
+        if (!synced || lines.isEmpty()) return maxMs
+        val pos = positionMs + offsetMs
+        val index = lineAt(positionMs)
+        var soonest = Long.MAX_VALUE
+        fun consider(atMs: Long) {
+            val delta = atMs - pos
+            if (delta in 1 until soonest) soonest = delta
+        }
+        lines.getOrNull(index + 1)?.let { consider(it.time) }
+        if (index >= 0) {
+            val nextSung = nextSungAfter(index)
+            if (isBreak(index, positionMs)) {
+                nextSung?.let {
+                    consider(it.time - BreakBeforeLineMs)
+                    consider(it.time)
+                }
+            } else {
+                val breakAt = LyricsUtils.lineEndMs(lines, index) + BreakAfterLineMs
+                if (nextSung == null || nextSung.time - breakAt > BreakBeforeLineMs) {
+                    consider(breakAt)
+                }
+            }
+        }
+        if (soonest == Long.MAX_VALUE) return maxMs
+        return (soonest / speed.coerceAtLeast(0.25f)).toLong().coerceIn(minMs, maxMs)
+    }
+
     private companion object {
         const val BreakAfterLineMs = 1_500L
         const val BreakBeforeLineMs = 2_500L

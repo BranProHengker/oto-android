@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import coil3.compose.AsyncImage
+import coil3.request.allowHardware
+import coil3.request.transformations
 import co.oto.music.R
 import co.oto.music.constants.ProfilePicUriKey
 import co.oto.music.constants.UsernameKey
@@ -405,23 +407,22 @@ private fun UserAvatar(uri: String, name: String, size: Dp, initialSize: TextUni
 private fun CardGlow(picture: String?, base: () -> Color) {
     if (picture == null) return
     val context = LocalContext.current
-    val streak by produceState<ImageBitmap?>(null, picture) {
-        value = loadCardStreak(context, picture)?.asImageBitmap()
+    val request = remember(picture) {
+        coil3.request.ImageRequest.Builder(context)
+            .data(recapArt(picture))
+            .size(96)
+            .allowHardware(false)
+            .transformations(co.oto.music.ui.component.BackdropBlurTransformation(radiusPx = 6))
+            .build()
     }
-    val shown = animateFloatAsState(if (streak != null) 1f else 0f, tween(500), label = "rewrapCardGlow")
-    val image = streak ?: return
-    Image(
-        bitmap = image,
+    AsyncImage(
+        model = request,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight(GlowShare)
-            // the picture and its fade each drawn at the glow's alpha, no layer of their own
-            .graphicsLayer {
-                alpha = shown.value * GlowAlpha
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }
+            .graphicsLayer { alpha = GlowAlpha }
             .drawWithContent {
                 drawContent()
                 val tone = base()
