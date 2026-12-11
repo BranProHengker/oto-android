@@ -74,9 +74,11 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.transformations
 import co.oto.music.R
+import co.oto.music.ui.player.BackdropBlurTransformation
 import co.oto.music.constants.ProfilePicUriKey
 import co.oto.music.constants.UsernameKey
 import co.oto.music.ui.component.PopupSheetState
@@ -408,11 +410,11 @@ private fun CardGlow(picture: String?, base: () -> Color) {
     if (picture == null) return
     val context = LocalContext.current
     val request = remember(picture) {
-        coil3.request.ImageRequest.Builder(context)
+        ImageRequest.Builder(context)
             .data(recapArt(picture))
             .size(96)
             .allowHardware(false)
-            .transformations(co.oto.music.ui.component.BackdropBlurTransformation(radiusPx = 6))
+            .transformations(BackdropBlurTransformation(radiusPx = 6))
             .build()
     }
     AsyncImage(
