@@ -25,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,7 +84,7 @@ class RemoteControl @Inject constructor(
             }
             SettingsFollow(context, this, scope).start()
             // oto may open after the device already turned up, which is an arrival too
-            host.liveDevices().firstOrNull { live -> autoControls(live.id) }?.let { withContext(Dispatchers.Main.immediate) { onArrival(it) } }
+            host.liveDevices().firstOrNull { live -> autoControls(live.id) }?.let { scope.launch(Dispatchers.Main.immediate) { onArrival(it) } }
         }
     }
 

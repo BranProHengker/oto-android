@@ -4613,7 +4613,7 @@ class MusicService :
 
             val metered = connectivityManager.isActiveNetworkMetered
             val dataSaverOn = co.oto.music.utils.DataSaver.isActive(this)
-            val streamQuality = if (dataSaverOn) AudioQuality.LOW else audioQuality
+            val streamQuality = if (dataSaverOn) co.oto.music.constants.AudioQuality.LOW else audioQuality
             val effectiveTier = StreamCacheQuality.effectiveTier(streamQuality, metered, dataSaverOn)
             val tierKey = StreamCacheQuality.urlTierKey(streamQuality, metered, dataSaverOn)
 
