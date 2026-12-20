@@ -90,7 +90,7 @@ private fun listeningItems(): List<SettingsItem> {
         linkItem(
             key = "Let Oto run in the background",
             title = stringResource(R.string.playback_run_in_background),
-            value = stringResource(R.string.playback_run_in_background_desc),
+            description = stringResource(R.string.playback_run_in_background_desc),
             icon = rememberVectorPainter(Icons.Rounded.BatteryChargingFull),
             onClick = { askToRunInBackground(context) },
             visible = !stopOnTaskRemoved && !batteryUnrestricted,

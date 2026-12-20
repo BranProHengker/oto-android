@@ -4618,7 +4618,7 @@ class MusicService :
             val tierKey = StreamCacheQuality.urlTierKey(streamQuality, metered, dataSaverOn)
 
             if (!shouldBypassCache) {
-                val cachedFormat = runCatching { database.getFormat(mediaId) }.getOrNull()
+                val cachedFormat = runCatching { runBlocking(Dispatchers.IO) { database.format(mediaId).first() } }.getOrNull()
                 val cacheAcceptable = StreamCacheQuality.isAcceptableForTier(
                     format = cachedFormat,
                     wantedTier = effectiveTier,
