@@ -383,7 +383,7 @@ fun BottomSheet(
 
             Box(
                 modifier = modifier
-                    .then(if (state.isExpanded) expandedModifier else Modifier)
+                    .then(if (state.isExpandedOrExpanding) expandedModifier else Modifier)
                     .fillMaxSize()
                     .nestedScroll(remember(state) { state.preUpPostDownNestedScrollConnection })
             ) {
@@ -910,6 +910,9 @@ class BottomSheetState(
      * hangs on (its menus, whether a swipe down closes it) goes by this, so neither is lost then.
      */
     val isExpandedOrExpanding by derivedStateOf { anchor() == expandedAnchor }
+
+    // dismissed or on its way there, so a song arriving mid-dismiss still brings the mini player up
+    val isDismissedOrDismissing by derivedStateOf { anchor() == dismissedAnchor }
 
     val progress by derivedStateOf {
         val span = expandedBound - collapsedBound

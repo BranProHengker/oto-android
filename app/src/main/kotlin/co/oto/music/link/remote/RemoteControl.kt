@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,7 +68,8 @@ class RemoteControl @Inject constructor(
     init {
         if (!context.isTelevision()) {
             scope.launch { poll() }
-            scope.launch { host.arrivals.collect(::onArrival) }
+            // an arrival looks at this phone's player, which only answers on the main thread
+            scope.launch(Dispatchers.Main.immediate) { host.arrivals.collect(::onArrival) }
             scope.launch {
                 wantedVolume.collect { volume ->
                     command("volume", JSONObject().put("value", volume.toDouble()))
@@ -83,7 +85,7 @@ class RemoteControl @Inject constructor(
             }
             SettingsFollow(context, this, scope).start()
             // oto may open after the device already turned up, which is an arrival too
-            host.liveDevices().firstOrNull { live -> autoControls(live.id) }?.let(::onArrival)
+            host.liveDevices().firstOrNull { live -> autoControls(live.id) }?.let { withContext(Dispatchers.Main.immediate) { onArrival(it) } }
         }
     }
 

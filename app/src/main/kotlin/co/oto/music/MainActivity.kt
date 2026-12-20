@@ -101,6 +101,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -844,49 +848,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                LaunchedEffect(playerConnection) {
-                    val player = playerConnection?.player ?: return@LaunchedEffect
-                    if (player.currentMediaItem == null) {
-                        if (!playerBottomSheetState.isDismissed) {
-                            playerBottomSheetState.dismiss()
-                        }
-                    } else {
-                        if (playerBottomSheetState.isDismissed) {
-                            playerBottomSheetState.collapseSoft()
-                        }
-                    }
-                }
-
-                // the steered device's song brings the mini player up even with nothing of this phone's own loaded, and it goes again once steering stops
+                val currentPlayerBottomSheetState by androidx.compose.runtime.rememberUpdatedState(playerBottomSheetState)
+                // keep the mini player in sync with whichever song is loaded (this phone's or a steered device's), including when a persisted queue finishes restoring while a dismiss is still animating
                 LaunchedEffect(playerConnection) {
                     val connection = playerConnection ?: return@LaunchedEffect
-                    connection.steeredSongId.collect { song ->
-                        when {
-                            song != null -> if (playerBottomSheetState.isDismissed) playerBottomSheetState.collapseSoft()
-                            connection.player.currentMediaItem == null -> if (!playerBottomSheetState.isDismissed) playerBottomSheetState.dismiss()
-                        }
-                    }
-                }
-
-                DisposableEffect(playerConnection, playerBottomSheetState) {
-                    val player = playerConnection?.player ?: return@DisposableEffect onDispose { }
-                    val listener = object : Player.Listener {
-                        override fun onMediaItemTransition(
-                            mediaItem: MediaItem?,
-                            reason: Int,
-                        ) {
-                            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
-                                mediaItem != null &&
-                                playerBottomSheetState.isDismissed
-                            ) {
-                                playerBottomSheetState.collapseSoft()
+                    kotlinx.coroutines.flow.combine(
+                        connection.mediaMetadata,
+                        connection.steeredSongId,
+                    ) { meta, steered -> meta != null || steered != null }
+                        .distinctUntilChanged()
+                        .collect { hasSong ->
+                            val sheet = currentPlayerBottomSheetState
+                            if (hasSong) {
+                                if (sheet.isDismissed || sheet.isDismissedOrDismissing) {
+                                    sheet.collapseSoft()
+                                }
+                            } else if (!sheet.isDismissed && !sheet.isDismissedOrDismissing) {
+                                sheet.dismiss()
                             }
                         }
-                    }
-                    player.addListener(listener)
-                    onDispose {
-                        player.removeListener(listener)
-                    }
                 }
 
                 var shouldShowTopBar by rememberSaveable { mutableStateOf(false) }
@@ -1151,11 +1131,24 @@ class MainActivity : ComponentActivity() {
                                         }
 
                                         if (!hideAppChrome.value) {
+                                        val playerAboveChrome by remember {
+                                            derivedStateOf {
+                                                playerBottomSheetState.isExpandedOrExpanding || playerBottomSheetState.progress > 0.05f
+                                            }
+                                        }
                                         // the bar slides away as the player opens, every piece of it together
                                         val barMotion = Modifier
                                             .align(Alignment.BottomCenter)
                                             .launchRise(order = 3)
                                             .height(bottomInset + navPadding)
+                                            .pointerInput(playerAboveChrome) {
+                                                if (!playerAboveChrome) return@pointerInput
+                                                awaitPointerEventScope {
+                                                    while (true) {
+                                                        awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                                    }
+                                                }
+                                            }
                                             .graphicsLayer {
                                                 val progress = playerBottomSheetState.progress.coerceIn(0f, 1f)
                                                 translationY = navBarTotalHeight.toPx() * progress
@@ -1179,12 +1172,24 @@ class MainActivity : ComponentActivity() {
                                         }
 
                                         CompositionLocalProvider(co.oto.music.ui.component.LocalMiniPillFrame provides miniPill) {
-                                            BottomSheetPlayer(
-                                                state = playerBottomSheetState,
-                                                navController = navController,
-                                                pureBlack = pureBlack,
-                                                modifier = Modifier.launchRise(order = 3),
-                                            )
+                                            // the whole player comes in front, its chevron menu and sheets with it
+                                            Box(
+                                                Modifier
+                                                    .fillMaxSize()
+                                                    .layout { measurable, constraints ->
+                                                        val placeable = measurable.measure(constraints)
+                                                        layout(placeable.width, placeable.height) {
+                                                            placeable.place(0, 0, zIndex = if (playerAboveChrome) 1f else 0f)
+                                                        }
+                                                    },
+                                            ) {
+                                                BottomSheetPlayer(
+                                                    state = playerBottomSheetState,
+                                                    navController = navController,
+                                                    pureBlack = pureBlack,
+                                                    modifier = Modifier.launchRise(order = 3),
+                                                )
+                                            }
                                         }
 
                                         if (wideBar != null) {

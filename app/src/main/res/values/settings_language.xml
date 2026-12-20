@@ -61,6 +61,8 @@
     <string name="appearance_animation">Animation</string>
     <string name="appearance_animation_desc">Smooth UI transitions and element blurs</string>
     <string name="playback_keep_playing">Keep playing even when closed</string>
+    <string name="playback_run_in_background">Let Oto run in the background</string>
+    <string name="playback_run_in_background_desc">Some phones stop the music when you swipe Oto away. Tap to allow it</string>
     <string name="playback_keep_playing_desc">Keep playing after the app is cleared</string>
     <string name="playback_keep_playing_detail">Continue playback in background when app is cleared from recents</string>
     <string name="playback_mix_other_apps">Play alongside other apps</string>

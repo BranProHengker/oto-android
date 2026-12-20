@@ -124,6 +124,7 @@ import co.oto.music.ui.utils.backToMain
 import co.oto.music.ui.utils.resize
 import co.oto.music.utils.ArtistVideos
 import co.oto.music.utils.makeTimeString
+import co.oto.music.utils.rememberDataSaverActive
 import co.oto.music.utils.rememberPreference
 import co.oto.music.viewmodels.ArtistViewModel
 import com.music.innertube.models.AlbumItem
@@ -199,7 +200,8 @@ fun ArtistScreen(
     val showArtistDescription by rememberPreference(key = ShowArtistDescriptionKey, defaultValue = true)
     val showSubscriberCount by rememberPreference(key = ShowArtistSubscriberCountKey, defaultValue = true)
     val showMonthlyListeners by rememberPreference(key = ShowMonthlyListenersKey, defaultValue = true)
-    val showBackgroundVideo by rememberPreference(key = ShowArtistBackgroundVideoKey, defaultValue = true)
+    // data saver keeps the banner still, the moving one played video on mobile data even with it on
+    val showBackgroundVideo = rememberPreference(key = ShowArtistBackgroundVideoKey, defaultValue = true).value && !rememberDataSaverActive()
     val profilePic by rememberPreference(ProfilePicUriKey, defaultValue = "")
     val signedIn = rememberYouTubeSignedIn()
 

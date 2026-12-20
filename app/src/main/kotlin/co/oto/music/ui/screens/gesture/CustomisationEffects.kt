@@ -256,7 +256,12 @@ private fun LyricsReadingToggles(modifier: Modifier = Modifier) {
             title = stringResource(R.string.customise_lyrics_romanisation),
             subtitle = stringResource(R.string.customise_lyrics_romanisation_desc),
             checked = romanize,
-            onCheckedChange = { on -> languages.forEach { it.value = on } },
+            // on puts each language back to its default, so korean stays without romanisation for someone using the app in korean
+            onCheckedChange = { on ->
+                co.oto.music.ui.player.RomanizeLanguageKeys.zip(languages).forEach { (key, state) ->
+                    state.value = on && co.oto.music.constants.defaultRomanize(key)
+                }
+            },
         )
         co.oto.music.ui.screens.audiolab.LabToggleRow(
             title = stringResource(R.string.settings_romanize_as_main),

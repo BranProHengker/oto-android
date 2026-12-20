@@ -3,15 +3,11 @@
 package co.oto.music.ui.screens.setup.onboarding
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,9 +49,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -66,8 +59,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import co.oto.music.R
-import co.oto.music.ui.component.rememberResourcePainter
-import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -78,18 +69,12 @@ internal const val AppTermsVersion = 1
 private val TermsUpdatedOn: LocalDate = LocalDate.of(2026, 11, 27)
 // only the top is rounded: the card carries on off the bottom of the screen under the fade
 private val TermsShape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
-private val MascotWidth = 124.dp
-// both mascot pictures are 480 by 459
-private const val MascotAspect = 459f / 480f
 // the card's bottom, where the tick and the button float over the words as they darken away
 private val FooterRoom = 150.dp
-// a slow start and a long soft landing, so she rises in without a bounce
-private val RiseEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 @Composable
 internal fun TermsPage(
-    // 0 while the wipe still covers the page, 1 once it's gone; mochy pops up as it uncovers her
-    entrance: () -> Float,
+    @Suppress("UNUSED_PARAMETER") entrance: () -> Float,
     onAgree: () -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -105,10 +90,8 @@ internal fun TermsPage(
                 .widthIn(max = Onb.MaxContentWidth)
                 .fillMaxSize()
                 .padding(horizontal = side)
-                .padding(top = Onb.TopClearance + 4.dp),
+                .padding(top = Onb.TopClearance + 20.dp),
         ) {
-            PoppingMascot(R.drawable.mochy_reading, entrance)
-            Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.terms_of_use_title),
                 color = Onb.Title,
@@ -163,42 +146,6 @@ internal fun TermsPage(
             }
         }
     }
-}
-
-/** mochy, [picture] being one of her drawings, gliding up a little in place as she fades in, her shoulders melting into the page */
-@Composable
-internal fun PoppingMascot(
-    @DrawableRes picture: Int,
-    entrance: () -> Float = { 1f },
-    width: Dp = MascotWidth,
-    modifier: Modifier = Modifier,
-) {
-    val pop = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        snapshotFlow { entrance() > 0.3f }.first { it }
-        pop.animateTo(1f, tween(640, easing = RiseEasing))
-    }
-    Image(
-        painter = rememberResourcePainter(picture),
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = modifier
-            .size(width, width * MascotAspect)
-            .graphicsLayer {
-                val p = pop.value
-                translationY = (1f - p) * 34.dp.toPx()
-                alpha = p.coerceIn(0f, 1f)
-                // the picture and its fade are two draws, faded together without an offscreen pass
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }
-            .drawWithCache {
-                val fade = Brush.verticalGradient(0.66f to Color.Transparent, 1f to Onb.Page)
-                onDrawWithContent {
-                    drawContent()
-                    drawRect(fade)
-                }
-            },
-    )
 }
 
 @Composable

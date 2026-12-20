@@ -903,7 +903,9 @@ class MusicService :
     private var retryCount = 0
     private var silenceSkipJob: Job? = null
 
-    private val songUrlCache = HashMap<String, Pair<String, Long>>()
+    private data class CachedSongUrl(val url: String, val expiresAtMs: Long, val tierKey: String)
+
+    private val songUrlCache = java.util.concurrent.ConcurrentHashMap<String, CachedSongUrl>()
 
     /**
      * Headers that must accompany the stream request for each track, keyed by media id.
@@ -1010,11 +1012,9 @@ class MusicService :
                 keepIds.add(player.getMediaItemAt(next).mediaId)
             }
         }
-        synchronized(songUrlCache) {
-            songUrlCache.entries.removeIf { (id, entry) -> id !in keepIds && entry.second <= now }
-            if (songUrlCache.size > 64) {
-                songUrlCache.keys.retainAll(keepIds)
-            }
+        songUrlCache.entries.removeIf { (id, entry) -> id !in keepIds && entry.expiresAtMs <= now }
+        if (songUrlCache.size > 64) {
+            songUrlCache.keys.retainAll(keepIds)
         }
         songStreamHeaders.keys.retainAll(keepIds)
         moduleStreamHeaders.keys.removeIf { key -> keepIds.none { key.endsWith("|$it") || key == it } }
@@ -1313,6 +1313,10 @@ class MusicService :
 
                     Timber.tag("MusicService").i("QUALITY CHANGED: $oldQuality -> $newQuality")
 
+                    // drop every cached URL from the previous quality tier so queued tracks also fetch at the new tier
+                    songUrlCache.clear()
+                    songStreamHeaders.clear()
+
                     val mediaId = player.currentMediaItem?.mediaId ?: return@collect
                     // a downloaded song plays its own file, and that download is the user's to keep:
                     // the new quality applies to what's streamed from here on
@@ -1323,7 +1327,6 @@ class MusicService :
 
                     Timber.tag("MusicService").i("RELOADING STREAM: $mediaId at position ${currentPosition}ms")
 
-                    songUrlCache.remove(mediaId)
                     bypassCacheForQualityChange.add(mediaId)
 
                     // stop first: the loader holds the cached spans it's reading, and dropping them
@@ -2334,7 +2337,8 @@ class MusicService :
     }
 
     private fun updateNotification() {
-        mediaSession.setCustomLayout(
+        // the extra buttons stay in the overflow, as a custom layout the heart slid into next's spot whenever next was missing for a moment and a tap meant to skip liked the song
+        mediaSession.setMediaButtonPreferences(
             listOf(
                 CommandButton
                     .Builder()
@@ -2352,6 +2356,7 @@ class MusicService :
                     .setIconResId(if (currentSong.value?.song?.liked == true) R.drawable.ic_heart else R.drawable.ic_heart_outline)
                     .setSessionCommand(CommandToggleLike)
                     .setEnabled(currentSong.value != null)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .build(),
                 CommandButton
                     .Builder()
@@ -2373,6 +2378,7 @@ class MusicService :
                             else -> throw IllegalStateException()
                         },
                     ).setSessionCommand(CommandToggleRepeatMode)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .build(),
                 CommandButton
                     .Builder()
@@ -2393,12 +2399,14 @@ class MusicService :
                         },
                     )
                     .setSessionCommand(CommandToggleShuffle)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .build(),
                 CommandButton.Builder()
                     .setDisplayName(getString(R.string.start_radio))
                     .setIconResId(R.drawable.radio)
                     .setSessionCommand(CommandToggleStartRadio)
                     .setEnabled(currentSong.value != null)
+                    .setSlots(CommandButton.SLOT_OVERFLOW)
                     .build(),
             ),
         )
@@ -4520,6 +4528,17 @@ class MusicService :
         else -> throwable.message ?: getString(R.string.error_unknown)
     }
 
+    // names the song that couldn't play, without it a song skipped or dropped from a playlist left no clue which one it was
+    private fun failedSongTitle(mediaId: String): String {
+        val title = currentMediaMetadata.value?.takeIf { it.id == mediaId }?.title
+            ?: runCatching { runBlocking(Dispatchers.IO) { database.song(mediaId).first()?.song?.title } }.getOrNull()
+        return if (title.isNullOrBlank()) {
+            getString(R.string.error_stream_unavailable_title)
+        } else {
+            getString(R.string.error_stream_unavailable_song_title, title)
+        }
+    }
+
     private fun notifyPlaybackError(title: String, message: String) {
         runCatching {
             val nm = getSystemService(NotificationManager::class.java) ?: return
@@ -4592,33 +4611,50 @@ class MusicService :
                 return@Factory dataSpec
             }
 
+            val metered = connectivityManager.isActiveNetworkMetered
+            val dataSaverOn = co.oto.music.utils.DataSaver.isActive(this)
+            val streamQuality = if (dataSaverOn) AudioQuality.LOW else audioQuality
+            val effectiveTier = StreamCacheQuality.effectiveTier(streamQuality, metered, dataSaverOn)
+            val tierKey = StreamCacheQuality.urlTierKey(streamQuality, metered, dataSaverOn)
+
             if (!shouldBypassCache) {
-                if (holdsWhole(downloadCache, mediaId, dataSpec) || holdsWhole(playerCache, mediaId, dataSpec)) {
+                val cachedFormat = runCatching { database.getFormat(mediaId) }.getOrNull()
+                val cacheAcceptable = StreamCacheQuality.isAcceptableForTier(
+                    format = cachedFormat,
+                    wantedTier = effectiveTier,
+                    offline = co.oto.music.utils.OfflineMode.isOn,
+                )
+                if (holdsWhole(downloadCache, mediaId, dataSpec) || (cacheAcceptable && holdsWhole(playerCache, mediaId, dataSpec))) {
                     scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
                     return@Factory dataSpec
+                }
+                if (!cacheAcceptable && holdsWhole(playerCache, mediaId, dataSpec)) {
+                    runCatching { playerCache.removeResource(mediaId) }
                 }
 
                 // Offline mode: what isn't on the device isn't fetched, not even from a url
                 // already in hand. onPlayerError moves on to the next song that is.
                 if (co.oto.music.utils.OfflineMode.isOn) throw com.music.innertube.OfflineModeException()
 
-                songUrlCache[mediaId]?.takeIf { it.second > System.currentTimeMillis() }?.let { cached ->
-                    scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
-                    return@Factory dataSpec
-                        .withUri(cached.first.toUri())
-                        .withRequestHeaders(dataSpec.httpRequestHeaders + songStreamHeaders[mediaId].orEmpty())
-                }
+                songUrlCache[mediaId]
+                    ?.takeIf { it.expiresAtMs > System.currentTimeMillis() && it.tierKey == tierKey }
+                    ?.let { cached ->
+                        scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
+                        return@Factory dataSpec
+                            .withUri(cached.url.toUri())
+                            .withRequestHeaders(dataSpec.httpRequestHeaders + songStreamHeaders[mediaId].orEmpty())
+                    }
             } else {
                 Timber.tag("MusicService").i("BYPASSING CACHE for $mediaId due to quality change")
             }
 
             if (co.oto.music.utils.OfflineMode.isOn) throw com.music.innertube.OfflineModeException()
 
-            Timber.tag("MusicService").i("FETCHING STREAM: $mediaId | quality=$audioQuality")
+            Timber.tag("MusicService").i("FETCHING STREAM: $mediaId | quality=$streamQuality")
             val playbackData = runBlocking(Dispatchers.IO) {
                 YTPlayerUtils.playerResponseForPlayback(
                     mediaId,
-                    audioQuality = audioQuality,
+                    audioQuality = streamQuality,
                     connectivityManager = connectivityManager,
                     preferStudio = studioForVideos,
                 )
@@ -4647,7 +4683,7 @@ class MusicService :
                         // channel is silent by design so errors get their own.
                         val reason = friendlyReason(throwable)
                         if (mediaId !in listeningOnlyStreams) {
-                            notifyPlaybackError(getString(R.string.error_stream_unavailable_title), reason)
+                            notifyPlaybackError(failedSongTitle(mediaId), reason)
                         }
                         throw PlaybackException(
                             reason,
@@ -4698,8 +4734,11 @@ class MusicService :
 
                 val streamUrl = nonNullPlayback.streamUrl
 
-                songUrlCache[mediaId] =
-                    streamUrl to System.currentTimeMillis() + (nonNullPlayback.streamExpiresInSeconds * 1000L)
+                songUrlCache[mediaId] = CachedSongUrl(
+                    url = streamUrl,
+                    expiresAtMs = System.currentTimeMillis() + (nonNullPlayback.streamExpiresInSeconds * 1000L),
+                    tierKey = tierKey,
+                )
                 songStreamHeaders[mediaId] = nonNullPlayback.streamHeaders
                 if (nonNullPlayback.fromStudio) {
                     Handler(Looper.getMainLooper()).post {

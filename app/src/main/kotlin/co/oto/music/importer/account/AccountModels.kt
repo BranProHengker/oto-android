@@ -40,7 +40,8 @@ enum class AccountService(
     APPLE_MUSIC(
         route = "apple_music",
         label = "Apple Music",
-        loginUrl = "https://music.apple.com/us/library/playlists",
+        // apple renamed /library/playlists to /library/all-playlists and now 404s the old path
+        loginUrl = "https://music.apple.com/library/all-playlists",
         webOrigins = listOf("https://music.apple.com", "https://idmsa.apple.com", "https://authorize.music.apple.com", "https://www.apple.com"),
         playerOrigins = setOf("https://music.apple.com"),
         apiHosts = setOf("apple.com"),

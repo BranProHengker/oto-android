@@ -18,7 +18,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -169,7 +168,6 @@ import co.oto.music.ui.screens.recap.recapBarcodeCaption
 import co.oto.music.ui.screens.recap.recapBarcodePayload
 import co.oto.music.ui.screens.recap.recapDots
 import co.oto.music.ui.screens.recap.rememberRecapTime
-import co.oto.music.core.updater.DiscordUrl
 import co.oto.music.ui.screens.settings.devspace.DevAvatar
 import co.oto.music.ui.screens.settings.devspace.DevPeople
 import co.oto.music.ui.screens.settings.devspace.DevPlaygroundRoute
@@ -198,7 +196,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 import co.oto.music.ui.component.RemoteFocus
-import co.oto.music.ui.component.rememberResourcePainter
 
 private object OtoGreeting {
     private fun pick() = listOf(
@@ -865,14 +862,6 @@ fun ProfileScreen(navController: NavController) {
                             onCardClick = { zoomOutState.showUpdateSheet(updateState, onOpenDevSpace = openDevSpace) },
                         )
                         Spacer(Modifier.height(12.dp))
-                        MascotBannerCard(
-                            mascotRes = R.drawable.oto_discord,
-                            eyebrow = stringResource(R.string.profile_join_bar_eyebrow),
-                            title = stringResource(R.string.profile_join_bar_title),
-                            contentDescription = stringResource(R.string.profile_discord_cd),
-                            onClick = { context.openDevUrl(DiscordUrl) },
-                        )
-                        Spacer(Modifier.height(12.dp))
                         DeveloperCard(onClick = { zoomOutState.showAboutSheet(onOpenDevSpace = openDevSpace) })
                         Spacer(Modifier.height(12.dp))
                         Row(
@@ -1175,70 +1164,6 @@ private fun ActionTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-@Composable
-private fun MascotBannerCard(
-    mascotRes: Int,
-    title: String,
-    onClick: () -> Unit,
-    eyebrow: String? = null,
-    contentDescription: String? = null,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(94.dp)
-            .tactilePressScale(interaction)
-            .clip(RoundedCornerShape(CardCornerDp))
-            .background(PageCard)
-            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
-            .padding(start = 16.dp, end = 20.dp),
-    ) {
-        Image(
-            painter = rememberResourcePainter(mascotRes),
-            contentDescription = contentDescription,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .align(Alignment.Bottom)
-                .padding(top = 8.dp)
-                .fillMaxHeight()
-                .width(86.dp),
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            if (eyebrow != null) {
-                Text(
-                    text = eyebrow,
-                    style = TextStyle(
-                        fontFamily = InterFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        letterSpacing = (-0.2).sp,
-                        color = Color(0xFF8E8E8E),
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(2.dp))
-            }
-            Text(
-                text = title,
-                style = TextStyle(
-                    fontFamily = InterFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    lineHeight = 25.sp,
-                    letterSpacing = (-0.6).sp,
-                    color = Color.White,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 
